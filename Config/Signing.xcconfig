@@ -1,0 +1,11 @@
+// Signing.xcconfig
+// Shared code-signing settings, committed to the repo.
+// Personal values such as your Apple Developer team ID belong in
+// Config/Local.xcconfig, which is git-ignored. It is included last
+// below, so its values override the defaults here.
+
+CODE_SIGN_STYLE = Automatic
+CODE_SIGN_IDENTITY = Apple Development
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

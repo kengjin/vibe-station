@@ -1,0 +1,5 @@
+* text=auto eol=lf
+*.pbxproj merge=union
+*.png binary
+*.icns binary
+*.pdf binary

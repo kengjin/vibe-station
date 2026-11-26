@@ -1,0 +1,7 @@
+// Local.xcconfig.example
+// Personal signing overrides. To use it, copy this file to
+// Config/Local.xcconfig (git-ignored), then replace YOUR_TEAM_ID with
+// your Apple Developer team ID (developer.apple.com > Account > Membership details).
+// bootstrap.sh does the copy for you if Local.xcconfig is missing.
+
+DEVELOPMENT_TEAM = YOUR_TEAM_ID

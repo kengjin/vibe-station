@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Pre-commit checks for staged changes. Installed by scripts/bootstrap.sh
+# (git config core.hooksPath scripts/hooks). Compatible with bash 3.2.
+set -euo pipefail
+
+MAX_BYTES=$((5 * 1024 * 1024))
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root"
+
+staged_files=()
+while IFS= read -r file; do
+    staged_files+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACM)
+
+if [ "${#staged_files[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+# (a) SwiftFormat and SwiftLint on staged Swift files
+swift_files=()
+for file in "${staged_files[@]}"; do
+    case "$file" in
+        *.swift) swift_files+=("$file") ;;
+    esac
+done
+
+if [ "${#swift_files[@]}" -gt 0 ]; then
+    for tool in swiftformat swiftlint; do
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "pre-commit: $tool is not installed. Run scripts/bootstrap.sh and try again." >&2
+            exit 1
+        fi
+    done
+
+    echo "pre-commit: swiftformat --lint (${#swift_files[@]} file(s))"
+    if ! swiftformat --lint "${swift_files[@]}"; then
+        echo "pre-commit: formatting issues found. Run 'swiftformat' on the files above, re-stage, and commit again." >&2
+        exit 1
+    fi
+
+    echo "pre-commit: swiftlint (${#swift_files[@]} file(s))"
+    if ! swiftlint lint --quiet "${swift_files[@]}"; then
+        echo "pre-commit: lint violations found. Fix them and commit again." >&2
+        exit 1
+    fi
+fi
+
+# (b) Secrets scan on the staged content
+if command -v gitleaks >/dev/null 2>&1; then
+    echo "pre-commit: gitleaks (staged)"
+    status=0
+    output="$(gitleaks git --staged --redact --no-banner 2>&1)" || status=$?
+    if [ "$status" -ne 0 ] && printf '%s\n' "$output" | grep -qi 'unknown command'; then
+        # Older gitleaks (before v8.19) uses the 'protect' subcommand.
+        status=0
+        output="$(gitleaks protect --staged --redact --no-banner 2>&1)" || status=$?
+    fi
+    printf '%s\n' "$output"
+    if [ "$status" -ne 0 ]; then
+        echo "pre-commit: gitleaks reported possible secrets. Commit blocked." >&2
+        exit 1
+    fi
+else
+    echo "pre-commit: warning: gitleaks is not installed, skipping the secrets scan. Run scripts/bootstrap.sh to install it." >&2
+fi
+
+# (c) Block large files
+too_big=()
+for file in "${staged_files[@]}"; do
+    size="$(git cat-file -s ":$file" 2>/dev/null || echo 0)"
+    if [ "$size" -gt "$MAX_BYTES" ]; then
+        too_big+=("$file ($size bytes)")
+    fi
+done
+
+if [ "${#too_big[@]}" -gt 0 ]; then
+    echo "pre-commit: these staged files are larger than 5 MB. Commit blocked:" >&2
+    for entry in "${too_big[@]}"; do
+        echo "  $entry" >&2
+    done
+    echo "Unstage them (git restore --staged <file>) or add them to a git-lfs or ignore rule." >&2
+    exit 1
+fi
+
+exit 0
