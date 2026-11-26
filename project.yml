@@ -1,0 +1,78 @@
+name: VibeStation
+
+options:
+  bundleIdPrefix: dev.vibestation
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: YES
+    MACOSX_DEPLOYMENT_TARGET: "15.0"
+    ENABLE_HARDENED_RUNTIME: YES
+    MARKETING_VERSION: 0.1.0
+    CURRENT_PROJECT_VERSION: 1
+
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
+
+packages:
+  VibeCore:
+    path: Packages/VibeCore
+
+targets:
+  VibeStation:
+    type: application
+    platform: macOS
+    sources:
+      - App
+    dependencies:
+      - package: VibeCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        CFBundleDisplayName: Vibe Station
+        LSApplicationCategoryType: public.app-category.utilities
+        NSHumanReadableCopyright: ""
+    entitlements:
+      path: App/VibeStation.entitlements
+      properties:
+        com.apple.security.app-sandbox: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.vibestation.VibeStation
+        PRODUCT_NAME: VibeStation
+        GENERATE_INFOPLIST_FILE: NO
+
+  VibeStationTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/VibeStationTests
+    dependencies:
+      - target: VibeStation
+      - package: VibeCore
+    settings:
+      base:
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/VibeStation.app/Contents/MacOS/VibeStation"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  VibeStation:
+    build:
+      targets:
+        VibeStation: all
+    test:
+      targets:
+        - VibeStationTests
+      gatherCoverageData: true

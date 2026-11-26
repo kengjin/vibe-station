@@ -1,11 +1,13 @@
 // Signing.xcconfig
 // Shared code-signing settings, committed to the repo.
-// Personal values such as your Apple Developer team ID belong in
-// Config/Local.xcconfig, which is git-ignored. It is included last
-// below, so its values override the defaults here.
+//
+// Default: ad-hoc "Sign to Run Locally" signing, so the app builds with no
+// Apple ID. Ad-hoc builds lose the Accessibility permission on every rebuild,
+// so from Phase 2 on set your team in Config/Local.xcconfig (git-ignored).
+// Local.xcconfig is included last, so its values override these defaults.
 
-CODE_SIGN_STYLE = Automatic
-CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 
 #include? "Local.xcconfig"

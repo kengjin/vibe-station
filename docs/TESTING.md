@@ -15,7 +15,15 @@ _Last run 2026-11-26 on a scratch copy of the repo: all passed._
 
 ## Phase 0: Scaffold
 
-_To be written at the start of this phase._
+- [x] `./scripts/bootstrap.sh` (or `xcodegen generate`) generates `VibeStation.xcodeproj`
+- [x] `swift test --package-path Packages/VibeCore` passes
+- [x] `xcodebuild -scheme VibeStation -destination 'platform=macOS,arch=arm64' build test` passes
+- [x] Launch the built app (`open build/.../VibeStation.app`, any built path): the menu bar shows the icon and "No location", there is no Dock icon, and no window opens
+- [ ] *(not yet clicked through)* The menu shows "Vibe Station 0.1.0" and "Quit Vibe Station" (⌘Q), which quits the app
+- [x] `git status` is clean after a build (the `.xcodeproj` and `build/` are ignored)
+- [x] Idle memory is under 30 MB: `footprint -p $(pgrep -x VibeStation) | grep phys_footprint:` (this matches Activity Monitor's Memory column; `ps` RSS also counts shared system frameworks, so it reads about 85 MB)
+
+_Last run 2026-11-26: release build, 17 MB footprint, 0% CPU idle, 216 KB app, VibeCore coverage 100%. Menu dropdown and ⌘Q still to be checked by hand._
 
 ## Phase 1: Displays
 

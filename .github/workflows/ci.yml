@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_16.4.app || true
+
+      - name: Install tools
+        run: brew install xcodegen swiftlint swiftformat
+
+      - name: Format check
+        run: swiftformat --lint .
+
+      - name: Lint
+        run: swiftlint
+
+      - name: VibeCore tests
+        run: swift test --package-path Packages/VibeCore
+
+      - name: Generate project
+        run: xcodegen generate
+
+      - name: Build and test app
+        run: xcodebuild -scheme VibeStation -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO build test

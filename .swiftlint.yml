@@ -9,6 +9,10 @@ excluded:
   - build
   - Packages/VibeCore/.build
 
+# SwiftFormat owns comma style (it adds trailing commas to multi-line lists).
+disabled_rules:
+  - trailing_comma
+
 opt_in_rules:
   - force_unwrapping
 
