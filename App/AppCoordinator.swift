@@ -7,6 +7,10 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
     case notReadyToName
     case invalidName(LocationError)
     case saveFailed(StoreError)
+    case notReadyToSave
+    case accessibilityNeeded
+    case windowReadFailed
+    case locationChanged
 
     var errorDescription: String? {
         switch self {
@@ -18,6 +22,14 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
             "The name must be \(limit) characters or fewer."
         case .saveFailed:
             "Couldn't save the location. Check disk space and permissions, then try again."
+        case .notReadyToSave:
+            "Name this location before saving its layout."
+        case .accessibilityNeeded:
+            "Vibe Station needs Accessibility access to read window positions."
+        case .windowReadFailed:
+            "Couldn't read your windows. Try again in a moment."
+        case .locationChanged:
+            "Displays changed while saving. Try again."
         }
     }
 }
@@ -29,22 +41,39 @@ final class AppCoordinator {
 
     private(set) var tracker: DisplayTracker
     private(set) var lastError: String?
+    private(set) var isAccessibilityGranted: Bool
+    private(set) var isSaving = false
+    private(set) var lastSaveSummary: String?
 
     @ObservationIgnored private let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
+    @ObservationIgnored private let windowProvider: any WindowProviding
+    @ObservationIgnored private let accessibility: any AccessibilityPermission
+    @ObservationIgnored private let layoutFilter: LayoutFilter
+    @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let startObserving: Bool
     @ObservationIgnored private var observer: DisplayChangeObserver?
+    @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
     init(
         displayProvider: any DisplayProviding = CGDisplayProvider(),
         repository: any LocationRepository,
+        windowProvider: any WindowProviding = AXWindowProvider(),
+        accessibility: any AccessibilityPermission = SystemAccessibilityPermission(),
+        layoutFilter: LayoutFilter = LayoutFilter(),
+        now: @escaping @Sendable () -> Date = Date.init,
         settleDelay: Duration = DisplayTracker.defaultSettleDelay,
         startObserving: Bool = true
     ) {
         self.displayProvider = displayProvider
         self.repository = repository
+        self.windowProvider = windowProvider
+        self.accessibility = accessibility
+        self.layoutFilter = layoutFilter
+        self.now = now
+        isAccessibilityGranted = accessibility.isGranted
         self.startObserving = startObserving
         tracker = .initial(locations: [], settleDelay: settleDelay)
     }
@@ -69,6 +98,10 @@ final class AppCoordinator {
         tracker.currentDisplays
     }
 
+    var currentPreferredLayout: Layout? {
+        tracker.currentLocation?.preferredLayout
+    }
+
     var currentLocationName: String? {
         tracker.currentLocation?.name
     }
@@ -90,8 +123,96 @@ final class AppCoordinator {
             let observer = DisplayChangeObserver { [weak self] event in self?.send(event) }
             observer.start()
             self.observer = observer
+            let accessibilityObserver = AccessibilityChangeObserver { [weak self] in self?.refreshAccessibility() }
+            accessibilityObserver.start()
+            self.accessibilityObserver = accessibilityObserver
         }
+        refreshAccessibility()
         send(.settled(displayProvider.currentDisplays()))
+    }
+
+    func refreshAccessibility() {
+        let granted = accessibility.isGranted
+        if granted != isAccessibilityGranted {
+            isAccessibilityGranted = granted
+        }
+    }
+
+    func requestAccessibility() {
+        accessibility.request()
+    }
+
+    var canSaveLayout: Bool {
+        isAccessibilityGranted && tracker.currentLocation != nil && !isSaving
+    }
+
+    /// Reads all windows and stores them as the current location's pinned layout.
+    func saveLayoutNow() async throws(CoordinatorError) {
+        guard let location = tracker.currentLocation else { throw .notReadyToSave }
+        guard isAccessibilityGranted else { throw .accessibilityNeeded }
+        isSaving = true
+        defer { isSaving = false }
+        let snapshots = try await readWindows()
+        logSkippedWindows(in: snapshots)
+        guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
+        let layout = LayoutBuilder.build(
+            from: snapshots,
+            displays: tracker.currentDisplays,
+            filter: layoutFilter,
+            capturedAt: now()
+        )
+        let updated = tracker.locations.map { $0.id == location.id ? $0.withPinnedLayout(layout) : $0 }
+        try persist(updated)
+        send(.locationsUpdated(updated))
+        lastSaveSummary = Self.summary(for: layout)
+    }
+
+    /// Logs every window that won't be saved and why, so a missing window can be explained
+    /// with `log show --predicate 'subsystem == "dev.vibestation.VibeStation"'`.
+    private func logSkippedWindows(in snapshots: [WindowSnapshot]) {
+        let skipped = snapshots.compactMap { snapshot in
+            layoutFilter.skipReason(for: snapshot).map { (snapshot, $0) }
+        }
+        Self.log.notice("Read \(snapshots.count) windows, skipping \(skipped.count)")
+        for (window, reason) in skipped {
+            let detail = "\(window.appName) \(Int(window.frame.width))x\(Int(window.frame.height)): \(reason)"
+            Self.log.notice("Skipped window \(detail, privacy: .public)")
+        }
+    }
+
+    private func readWindows() async throws(CoordinatorError) -> [WindowSnapshot] {
+        let provider = windowProvider
+        let result = await Task.detached { () -> Result<[WindowSnapshot], WindowReadError> in
+            do throws(WindowReadError) {
+                return try .success(provider.snapshot())
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        switch result {
+        case let .success(snapshots):
+            return snapshots
+        case .failure(.accessibilityNotGranted):
+            isAccessibilityGranted = false
+            throw .accessibilityNeeded
+        case let .failure(.readFailed(message)):
+            Self.log.error("Reading windows failed: \(message, privacy: .public)")
+            throw .windowReadFailed
+        }
+    }
+
+    private func persist(_ locations: [Location]) throws(CoordinatorError) {
+        do {
+            try repository.save(locations)
+        } catch {
+            Self.log.error("Saving layout failed: \(String(describing: error), privacy: .public)")
+            throw .saveFailed(error)
+        }
+    }
+
+    private static func summary(for layout: Layout) -> String {
+        let time = layout.capturedAt.formatted(date: .omitted, time: .shortened)
+        return "Saved \(layout.windows.count) windows from \(layout.appCount) apps at \(time)"
     }
 
     func send(_ event: DisplayEvent) {

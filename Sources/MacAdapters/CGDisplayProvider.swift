@@ -34,7 +34,7 @@ struct CGDisplayProvider: DisplayProviding {
                 uuid: uuid,
                 isBuiltin: CGDisplayIsBuiltin(id) != 0,
                 name: names[id] ?? "Display \(id)",
-                frame: DisplayFrame(
+                frame: Rect(
                     x: bounds.origin.x,
                     y: bounds.origin.y,
                     width: bounds.size.width,

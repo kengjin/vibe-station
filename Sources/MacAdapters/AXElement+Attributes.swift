@@ -1,0 +1,61 @@
+import ApplicationServices
+import CoreGraphics
+import Foundation
+
+/// A failed Accessibility attribute read, carrying the AX error code.
+struct AXReadFailure: Error, Equatable {
+    let code: AXError
+}
+
+/// Small typed readers over `AXUIElementCopyAttributeValue`.
+extension AXUIElement {
+    /// Reads a raw attribute value. Throws the AX error if the read fails.
+    func value(_ attribute: String) throws(AXReadFailure) -> CFTypeRef {
+        var result: CFTypeRef?
+        let code = AXUIElementCopyAttributeValue(self, attribute as CFString, &result)
+        guard code == .success, let result else {
+            throw AXReadFailure(code: code == .success ? .noValue : code)
+        }
+        return result
+    }
+
+    func string(_ attribute: String) -> String? {
+        guard let value = try? value(attribute), CFGetTypeID(value) == CFStringGetTypeID() else { return nil }
+        return value as? String
+    }
+
+    func bool(_ attribute: String) -> Bool? {
+        guard let value = try? value(attribute), CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+        return value as? Bool
+    }
+
+    func point(_ attribute: String) -> CGPoint? {
+        var point = CGPoint.zero
+        guard let value = axValue(attribute, type: .cgPoint),
+              AXValueGetValue(value, .cgPoint, &point) else { return nil }
+        return point
+    }
+
+    func size(_ attribute: String) -> CGSize? {
+        var size = CGSize.zero
+        guard let value = axValue(attribute, type: .cgSize),
+              AXValueGetValue(value, .cgSize, &size) else { return nil }
+        return size
+    }
+
+    /// Reads an array of elements, e.g. an app's windows.
+    func elements(_ attribute: String) throws(AXReadFailure) -> [AXUIElement] {
+        let raw = try value(attribute)
+        guard CFGetTypeID(raw) == CFArrayGetTypeID(), let array = raw as? [CFTypeRef] else {
+            throw AXReadFailure(code: .illegalArgument)
+        }
+        return array.filter { CFGetTypeID($0) == AXUIElementGetTypeID() }
+            .map { unsafeDowncast($0, to: AXUIElement.self) }
+    }
+
+    private func axValue(_ attribute: String, type: AXValueType) -> AXValue? {
+        guard let raw = try? value(attribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        let value = unsafeDowncast(raw, to: AXValue.self)
+        return AXValueGetType(value) == type ? value : nil
+    }
+}

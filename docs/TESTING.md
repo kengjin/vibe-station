@@ -43,7 +43,25 @@ _Last run 2026-11-26 with the built-in display and a DELL U4025QW: all passed. A
 
 ## Phase 2: Read windows
 
-_To be written at the start of this phase._
+Setup: the signed Release build, an already named location, and several apps open across both displays (include one app with 2+ windows, one minimised window, and one open dialog or Settings panel).
+
+- [x] Before access is granted, the menu shows "Grant Accessibility Access…" and Save Layout Now is disabled
+- [x] "Grant Accessibility Access…" shows the system prompt and opens Privacy & Security ▸ Accessibility. Turn Vibe Station on, and within a few seconds the grant button disappears and Save Layout Now is enabled.
+- [x] Rebuild and relaunch: access is still granted (stable signing)
+- [x] Save Layout Now (⌘S) shows "Saved N windows from M apps at <time>", and the menu shows "Saved layout: N windows, M apps"
+- [x] `locations.json` has a `pinnedLayout` for the current location, with one record per standard window. Dialogs, panels, full-screen windows and tiny windows aren't included, and the minimised window has `"isMinimized": true`.
+- [x] Each window's `displayKey` matches the display it's on, and its `frameInDisplay` roughly matches its position on that display
+- [ ] On an unnamed ("New location") set of displays, Save Layout Now is disabled with the hint "Name this location to save its layout"
+- [ ] "Show Saved Layouts in Finder" reveals `locations.json`
+- [ ] A frozen app doesn't hang the save (each app has a 0.3 s Accessibility timeout)
+
+Known limit: the Accessibility API normally lists only windows on the current Space. Windows on other desktops aren't saved until Phase 7.
+- [x] Apps whose running-app entry is stale (process ID -1, seen with Device Hub and TextEdit) are still read: apps are found from window owners by their real process ID
+- [ ] Not yet checked: a minimised window is saved with `"isMinimized": true`; the unnamed-location hint; "Show Saved Layouts in Finder"; behaviour with a frozen app
+
+Diagnostics: each save logs every app's window count and every skipped window with the reason. To see them, run `/usr/bin/log show --last 5m --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact` (use the full path: zsh has a `log` builtin).
+
+_Last run 2026-11-27 with the built-in display and the DELL U4025QW: 8 windows saved, and positions match the window server exactly (Device Hub at 956,899 324×718 on the Dell). Automated: 80 VibeCore tests (about 95% line coverage), 19 app tests._
 
 ## Phase 3: Restore (running apps)
 

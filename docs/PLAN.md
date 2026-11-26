@@ -119,7 +119,7 @@ Saved in `~/Library/Application Support/VibeStation/locations.json`. Writes are 
 - `NSWorkspace` notifications for app launch and quit → attach or detach an `AXObserver` per app.
 - AX notifications: `kAXWindowCreated`, `kAXWindowMoved`, `kAXWindowResized`, `kAXUIElementDestroyed`, `kAXWindowMiniaturized`.
 - A snapshot reads each window's `kAXPosition`, `kAXSize`, `kAXTitle`, `kAXMinimized`, `kAXSubrole` (only `AXStandardWindow` is kept) and `AXFullScreen` (full-screen windows are skipped).
-- Ignored: excluded apps, `LSUIElement` agents, sheets, panels and windows smaller than 50×50.
+- Ignored: excluded apps, background-only apps, sheets, panels, popovers and windows smaller than 50×50. Menu-bar apps (`LSUIElement`) are included, because some have real windows (e.g. Device Hub); only their `AXStandardWindow`s are kept.
 
 ### 5. Restore
 1. Pick `pinnedLayout ?? layout` for the location.

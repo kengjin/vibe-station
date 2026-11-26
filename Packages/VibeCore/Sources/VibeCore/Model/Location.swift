@@ -5,9 +5,7 @@ public enum LocationError: Error, Equatable, Sendable {
     case nameTooLong(limit: Int)
 }
 
-/// A named place, identified by its set of displays.
-///
-/// The window layout is added in Phase 2.
+/// A named place, identified by its set of displays, with its saved window layouts.
 public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
     public static let maxNameLength = 40
 
@@ -15,12 +13,30 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
     public let name: String
     public let fingerprint: LocationFingerprint
     public let createdAt: Date
+    /// Last auto-saved layout (auto-save arrives in Phase 4).
+    public let layout: Layout?
+    /// Layout saved with "Save layout now". Preferred on restore when present.
+    public let pinnedLayout: Layout?
 
-    private init(id: UUID, name: String, fingerprint: LocationFingerprint, createdAt: Date) {
+    private init(
+        id: UUID,
+        name: String,
+        fingerprint: LocationFingerprint,
+        createdAt: Date,
+        layout: Layout? = nil,
+        pinnedLayout: Layout? = nil
+    ) {
         self.id = id
         self.name = name
         self.fingerprint = fingerprint
         self.createdAt = createdAt
+        self.layout = layout
+        self.pinnedLayout = pinnedLayout
+    }
+
+    /// The layout to restore: the pinned one if set, otherwise the auto-saved one.
+    public var preferredLayout: Layout? {
+        pinnedLayout ?? layout
     }
 
     /// Creates a location with a validated name.
@@ -35,7 +51,38 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
 
     /// Returns a copy with a new, validated name.
     public func renamed(to newName: String) throws(LocationError) -> Location {
-        try Location(id: id, name: Self.validatedName(newName), fingerprint: fingerprint, createdAt: createdAt)
+        try Location(
+            id: id,
+            name: Self.validatedName(newName),
+            fingerprint: fingerprint,
+            createdAt: createdAt,
+            layout: layout,
+            pinnedLayout: pinnedLayout
+        )
+    }
+
+    /// Returns a copy with a new pinned ("Save layout now") layout.
+    public func withPinnedLayout(_ newLayout: Layout?) -> Location {
+        Location(
+            id: id,
+            name: name,
+            fingerprint: fingerprint,
+            createdAt: createdAt,
+            layout: layout,
+            pinnedLayout: newLayout
+        )
+    }
+
+    /// Returns a copy with a new auto-saved layout.
+    public func withLayout(_ newLayout: Layout?) -> Location {
+        Location(
+            id: id,
+            name: name,
+            fingerprint: fingerprint,
+            createdAt: createdAt,
+            layout: newLayout,
+            pinnedLayout: pinnedLayout
+        )
     }
 
     private static func validatedName(_ raw: String) throws(LocationError) -> String {
@@ -46,7 +93,7 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, fingerprint, createdAt
+        case id, name, fingerprint, createdAt, layout, pinnedLayout
     }
 
     /// Decoding re-validates the name, so a hand-edited or imported file can't
@@ -66,6 +113,9 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
         id = try container.decode(UUID.self, forKey: .id)
         fingerprint = try container.decode(LocationFingerprint.self, forKey: .fingerprint)
         createdAt = try container.decode(Date.self, forKey: .createdAt)
+        // Optional so files written before Phase 2 still load.
+        layout = try container.decodeIfPresent(Layout.self, forKey: .layout)
+        pinnedLayout = try container.decodeIfPresent(Layout.self, forKey: .pinnedLayout)
     }
 }
 

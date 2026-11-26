@@ -10,7 +10,7 @@ enum Fixtures {
         uuid: "37D8832A-2D66-02CA-B9F7-8F30A301B230",
         isBuiltin: true,
         name: "Built-in Retina Display",
-        frame: DisplayFrame(x: 0, y: 0, width: 1440, height: 932)
+        frame: Rect(x: 0, y: 0, width: 1440, height: 932)
     )
 
     static let dell = DisplayInfo(
@@ -20,7 +20,7 @@ enum Fixtures {
         uuid: "A1B2C3D4-0000-1111-2222-333344445555",
         isBuiltin: false,
         name: "DELL U4025QW",
-        frame: DisplayFrame(x: 1440, y: -500, width: 5120, height: 2160)
+        frame: Rect(x: 1440, y: -500, width: 5120, height: 2160)
     )
 
     /// A cheap panel that reports serial 0, so its key falls back to the UUID.
@@ -32,7 +32,7 @@ enum Fixtures {
             uuid: uuid,
             isBuiltin: false,
             name: "Generic Panel",
-            frame: DisplayFrame(x: x, y: 0, width: 1920, height: 1080)
+            frame: Rect(x: x, y: 0, width: 1920, height: 1080)
         )
     }
 

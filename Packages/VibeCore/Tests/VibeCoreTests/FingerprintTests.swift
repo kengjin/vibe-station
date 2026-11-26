@@ -39,7 +39,7 @@ struct FingerprintTests {
             uuid: Fixtures.dell.uuid,
             isBuiltin: false,
             name: Fixtures.dell.name,
-            frame: DisplayFrame(x: -3840, y: 0, width: 3840, height: 1620)
+            frame: Rect(x: -3840, y: 0, width: 3840, height: 1620)
         )
         #expect(LocationFingerprint(displays: [moved]) == LocationFingerprint(displays: [Fixtures.dell]))
     }
@@ -113,5 +113,74 @@ struct LocationTests {
     func matchReturnsNil() throws {
         let laptop = try Fixtures.location("Laptop", displays: [Fixtures.builtin])
         #expect(LocationMatcher.match(LocationFingerprint(displays: [Fixtures.dell]), in: [laptop]) == nil)
+    }
+}
+
+@Suite("Location layouts")
+struct LocationLayoutTests {
+    private static let record = WindowRecord(
+        bundleID: "com.apple.Safari",
+        appPath: "/Applications/Safari.app",
+        appName: "Safari",
+        title: "Apple",
+        indexInApp: 0,
+        displayKey: Fixtures.dell.key,
+        frameInDisplay: Rect(x: 10, y: 20, width: 800, height: 600),
+        relativeFrame: Rect(x: 0.002, y: 0.009, width: 0.156, height: 0.278),
+        isMinimized: false
+    )
+
+    private static let layout = Layout(windows: [record], capturedAt: Fixtures.fixedDate)
+
+    @Test("a new location has no layouts")
+    func noLayoutByDefault() throws {
+        let location = try Fixtures.location("Office", displays: [Fixtures.dell])
+        #expect(location.layout == nil)
+        #expect(location.pinnedLayout == nil)
+        #expect(location.preferredLayout == nil)
+    }
+
+    @Test("the pinned layout is preferred over the auto-saved one")
+    func pinnedPreferred() throws {
+        let auto = Layout(windows: [], capturedAt: Fixtures.fixedDate)
+        let location = try Fixtures.location("Office", displays: [Fixtures.dell])
+            .withLayout(auto)
+            .withPinnedLayout(Self.layout)
+        #expect(location.preferredLayout == Self.layout)
+        #expect(location.withPinnedLayout(nil).preferredLayout == auto)
+    }
+
+    @Test("setting a layout returns a new value and keeps the original unchanged")
+    func layoutIsImmutable() throws {
+        let original = try Fixtures.location("Office", displays: [Fixtures.dell])
+        let pinned = original.withPinnedLayout(Self.layout)
+        #expect(original.pinnedLayout == nil)
+        #expect(pinned.pinnedLayout == Self.layout)
+        #expect(pinned.id == original.id)
+    }
+
+    @Test("renaming keeps the layouts")
+    func renameKeepsLayouts() throws {
+        let location = try Fixtures.location("Office", displays: [Fixtures.dell]).withPinnedLayout(Self.layout)
+        #expect(try location.renamed(to: "Studio").pinnedLayout == Self.layout)
+    }
+
+    @Test("a location with layouts survives a JSON round trip")
+    func codableRoundTrip() throws {
+        let location = try Fixtures.location("Office", displays: [Fixtures.dell]).withPinnedLayout(Self.layout)
+        let data = try JSONEncoder().encode(location)
+        #expect(try JSONDecoder().decode(Location.self, from: data) == location)
+        #expect(Self.layout.appCount == 1)
+    }
+
+    @Test("a Phase 1 file without layout keys still decodes")
+    func decodesWithoutLayouts() throws {
+        let location = try Fixtures.location("Office", displays: [Fixtures.dell])
+        let encoded = try JSONEncoder().encode(location)
+        var object = try #require(try JSONSerialization.jsonObject(with: encoded) as? [String: Any])
+        object.removeValue(forKey: "layout")
+        object.removeValue(forKey: "pinnedLayout")
+        let stripped = try JSONSerialization.data(withJSONObject: object)
+        #expect(try JSONDecoder().decode(Location.self, from: stripped) == location)
     }
 }

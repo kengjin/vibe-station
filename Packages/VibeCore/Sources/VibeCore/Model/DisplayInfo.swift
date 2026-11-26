@@ -1,23 +1,5 @@
 import Foundation
 
-/// A display's frame in global screen points.
-///
-/// VibeCore keeps its own rectangle type so the core stays free of
-/// CoreGraphics and its JSON shape stays explicit.
-public struct DisplayFrame: Equatable, Hashable, Codable, Sendable {
-    public let x: Double
-    public let y: Double
-    public let width: Double
-    public let height: Double
-
-    public init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
-    }
-}
-
 /// One connected display, as reported by the OS adapter.
 public struct DisplayInfo: Equatable, Hashable, Codable, Sendable {
     public let vendorID: UInt32
@@ -28,7 +10,7 @@ public struct DisplayInfo: Equatable, Hashable, Codable, Sendable {
     public let isBuiltin: Bool
     /// Human-readable name, for labels only. Never part of the identity.
     public let name: String
-    public let frame: DisplayFrame
+    public let frame: Rect
 
     public init(
         vendorID: UInt32,
@@ -37,7 +19,7 @@ public struct DisplayInfo: Equatable, Hashable, Codable, Sendable {
         uuid: String,
         isBuiltin: Bool,
         name: String,
-        frame: DisplayFrame
+        frame: Rect
     ) {
         self.vendorID = vendorID
         self.modelID = modelID
