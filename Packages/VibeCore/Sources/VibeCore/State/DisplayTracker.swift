@@ -1,0 +1,160 @@
+import Foundation
+
+/// Inputs to the display state machine. The OS adapter turns CoreGraphics
+/// reconfiguration callbacks into these; the coordinator sends `settled`
+/// when the debounce timer fires.
+public enum DisplayEvent: Equatable, Sendable {
+    /// `kCGDisplayBeginConfigurationFlag`: displays are about to change.
+    case reconfigurationBegan
+    /// Any other reconfiguration callback (added, removed, moved, mode changed…).
+    case reconfigurationEnded
+    /// The debounce timer fired; these are the displays connected now.
+    case settled([DisplayInfo])
+    /// The saved locations changed (named, renamed, deleted, imported).
+    case locationsUpdated([Location])
+}
+
+/// Side effects the coordinator must carry out.
+public enum DisplayEffect: Equatable, Sendable {
+    /// Cancel any pending settle timer and start a new one.
+    case scheduleSettle(after: Duration)
+    /// Displays settled on a saved location (used for restore from Phase 3).
+    case locationEntered(Location)
+    /// Displays settled on a set that no saved location matches.
+    case unknownLocationDetected(LocationFingerprint)
+}
+
+/// Where the current displays resolved to once they settled.
+public enum LocationStatus: Equatable, Sendable {
+    case known(Location, displays: [DisplayInfo])
+    case unknown(LocationFingerprint, displays: [DisplayInfo])
+
+    var location: Location? {
+        if case let .known(location, _) = self {
+            return location
+        }
+        return nil
+    }
+
+    var displays: [DisplayInfo] {
+        switch self {
+        case let .known(_, displays), let .unknown(_, displays): displays
+        }
+    }
+}
+
+public enum DisplayPhase: Equatable, Sendable {
+    /// Just launched; waiting for the first settle.
+    case starting
+    /// Displays are changing. Auto-save is frozen.
+    case reconfiguring
+    /// Displays are settled. Auto-save may run.
+    case stable(LocationStatus)
+}
+
+/// Pure state machine for display changes.
+///
+/// The key rule: the moment macOS signals a change is *beginning*, auto-save
+/// freezes, before macOS piles windows onto the remaining screen. It only
+/// thaws once the displays have been quiet for `settleDelay`.
+public struct DisplayTracker: Equatable, Sendable {
+    public static let defaultSettleDelay: Duration = .milliseconds(1500)
+
+    public let phase: DisplayPhase
+    public let locations: [Location]
+    public let settleDelay: Duration
+
+    public static func initial(
+        locations: [Location],
+        settleDelay: Duration = defaultSettleDelay
+    ) -> DisplayTracker {
+        DisplayTracker(phase: .starting, locations: locations, settleDelay: settleDelay)
+    }
+
+    public var isAutoSaveAllowed: Bool {
+        if case .stable = phase {
+            return true
+        }
+        return false
+    }
+
+    public var currentLocation: Location? {
+        if case let .stable(status) = phase {
+            return status.location
+        }
+        return nil
+    }
+
+    public var currentDisplays: [DisplayInfo] {
+        if case let .stable(status) = phase {
+            return status.displays
+        }
+        return []
+    }
+
+    public var menuStatus: MenuBarStatus {
+        guard case let .stable(status) = phase else { return .detecting }
+        switch status {
+        case let .known(location, _): return .known(name: location.name)
+        case let .unknown(fingerprint, _): return .newLocation(displayCount: fingerprint.displayCount)
+        }
+    }
+
+    /// Returns the next state and the effects to perform. Never mutates `self`.
+    public func handle(_ event: DisplayEvent) -> (DisplayTracker, [DisplayEffect]) {
+        switch event {
+        case .reconfigurationBegan, .reconfigurationEnded:
+            (with(phase: .reconfiguring), [.scheduleSettle(after: settleDelay)])
+        case let .settled(displays):
+            settle(on: displays)
+        case let .locationsUpdated(newLocations):
+            (relabel(with: newLocations), [])
+        }
+    }
+
+    private func settle(on displays: [DisplayInfo]) -> (DisplayTracker, [DisplayEffect]) {
+        guard !displays.isEmpty else {
+            // Everything asleep or mid-switch: stay frozen and look again later.
+            return (with(phase: .reconfiguring), [.scheduleSettle(after: settleDelay)])
+        }
+        let status = Self.resolve(displays, in: locations)
+        let next = with(phase: .stable(status))
+        if case let .stable(previous) = phase, Self.sameLocation(previous, status) {
+            // A stray settle with nothing changed: keep the state, no effects.
+            return (self, [])
+        }
+        switch status {
+        case let .known(location, _): return (next, [.locationEntered(location)])
+        case let .unknown(fingerprint, _): return (next, [.unknownLocationDetected(fingerprint)])
+        }
+    }
+
+    /// New locations list; if stable, re-resolve the label without re-entering.
+    private func relabel(with newLocations: [Location]) -> DisplayTracker {
+        guard case let .stable(status) = phase else {
+            return DisplayTracker(phase: phase, locations: newLocations, settleDelay: settleDelay)
+        }
+        let updated = Self.resolve(status.displays, in: newLocations)
+        return DisplayTracker(phase: .stable(updated), locations: newLocations, settleDelay: settleDelay)
+    }
+
+    private func with(phase newPhase: DisplayPhase) -> DisplayTracker {
+        DisplayTracker(phase: newPhase, locations: locations, settleDelay: settleDelay)
+    }
+
+    private static func resolve(_ displays: [DisplayInfo], in locations: [Location]) -> LocationStatus {
+        let fingerprint = LocationFingerprint(displays: displays)
+        if let location = LocationMatcher.match(fingerprint, in: locations) {
+            return .known(location, displays: displays)
+        }
+        return .unknown(fingerprint, displays: displays)
+    }
+
+    private static func sameLocation(_ lhs: LocationStatus, _ rhs: LocationStatus) -> Bool {
+        switch (lhs, rhs) {
+        case let (.known(left, _), .known(right, _)): left.id == right.id
+        case let (.unknown(left, _), .unknown(right, _)): left == right
+        default: false
+        }
+    }
+}

@@ -27,7 +27,19 @@ _Last run 2026-11-26: release build, 17 MB footprint, 0% CPU idle, 216 KB app, V
 
 ## Phase 1: Displays
 
-_To be written at the start of this phase._
+Setup: a Mac with an external monitor. Start from a clean slate with `rm -f ~/Library/Application\ Support/VibeStation/locations.json*` and launch the Release build.
+
+- [x] First launch with the monitor connected: the menu bar shows "New location". The menu lists both displays, with the built-in one marked "(built-in)".
+- [x] "Name this location…" → enter `Office` → the menu bar shows "Office" and `locations.json` appears in `~/Library/Application Support/VibeStation/`
+- [x] Unplug the monitor: the menu bar shows "Detecting…", then "New location" within about 2 s. The Displays section shows only the built-in screen.
+- [x] Name it `Laptop` → the menu bar shows "Laptop"
+- [x] Plug the monitor back in: the menu bar shows "Detecting…", then "Office" within about 2 s
+- [x] Quit and relaunch: the correct name shows straight away (locations persist)
+- [x] Let the displays sleep (`pmset displaysleepnow`), then wake: it stays on, or returns to, "Office", not "Laptop"
+- [x] Naming with a blank name shows an error and changes nothing
+- [x] Log check: `log show --last 5m --predicate 'subsystem == "dev.vibestation.VibeStation"' --info` shows "Entered location" / "Unknown location" lines, with no errors
+
+_Last run 2026-11-26 with the built-in display and a DELL U4025QW: all passed. Automated: 39 VibeCore tests (91.6% line coverage), 11 app tests._
 
 ## Phase 2: Read windows
 

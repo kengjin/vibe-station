@@ -32,6 +32,7 @@ targets:
     platform: macOS
     sources:
       - App
+      - Sources/MacAdapters
     dependencies:
       - package: VibeCore
     info:
@@ -52,6 +53,9 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.vibestation.VibeStation
         PRODUCT_NAME: VibeStation
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          ENABLE_TESTABILITY: YES
 
   VibeStationTests:
     type: bundle.unit-test

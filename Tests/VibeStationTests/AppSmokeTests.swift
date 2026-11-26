@@ -4,9 +4,9 @@ import VibeCore
 
 @Suite("App smoke")
 struct AppSmokeTests {
-    @Test("initial menu bar title is the placeholder")
+    @Test("detecting title is the placeholder")
     func initialTitle() {
-        #expect(MenuBarStatus.initial.title == "No location")
+        #expect(MenuBarStatus.detecting.title == "Detecting…")
     }
 
     @Test("the app bundle is loaded")
