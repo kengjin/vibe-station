@@ -5,12 +5,17 @@ import VibeCore
 @MainActor
 struct VibeStationApp: App {
     @State private var coordinator: AppCoordinator
+    /// Kept for the app's lifetime: the hot-key handler points at it.
+    @State private var hotKeys: GlobalHotKeys
 
     init() {
         let coordinator = AppCoordinator.live()
         // Start at launch, even if the menu is never opened. `start()` is idempotent.
         coordinator.start()
+        let hotKeys = GlobalHotKeys()
+        LayoutActions.registerHotKeys(hotKeys, for: coordinator)
         _coordinator = State(initialValue: coordinator)
+        _hotKeys = State(initialValue: hotKeys)
     }
 
     var body: some Scene {

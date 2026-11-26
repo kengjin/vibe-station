@@ -40,9 +40,12 @@ struct MenuContent: View {
             Text("Needed to read and move windows")
                 .disabled(true)
         }
-        Button("Save Layout Now") { saveLayout() }
-            .keyboardShortcut("s")
+        Button("Save Layout Now") { LayoutActions.save(coordinator) }
+            .globalShortcut("s")
             .disabled(!coordinator.canSaveLayout)
+        Button("Restore Layout") { LayoutActions.restore(coordinator) }
+            .globalShortcut("r")
+            .disabled(!coordinator.canRestoreLayout)
         if coordinator.currentLocationName == nil {
             Text("Name this location to save its layout")
                 .disabled(true)
@@ -55,17 +58,11 @@ struct MenuContent: View {
             Text(summary)
                 .disabled(true)
         }
-        Button("Show Saved Layouts in Finder") { Self.revealStore() }
-    }
-
-    private func saveLayout() {
-        Task {
-            do {
-                try await coordinator.saveLayoutNow()
-            } catch {
-                ErrorAlert.show(error.localizedDescription)
-            }
+        if let summary = coordinator.lastRestoreSummary {
+            Text(summary)
+                .disabled(true)
         }
+        Button("Show Saved Layouts in Finder") { Self.revealStore() }
     }
 
     private static func revealStore() {

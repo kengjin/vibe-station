@@ -88,3 +88,61 @@ enum TestWindows {
         )
     }
 }
+
+/// A restore session over fixed windows. Returns scripted outcomes per `apply` call
+/// (the last script repeats), or `.moved` for every move when none are scripted.
+final class FakeRestoreSession: WindowRestoreSession {
+    let windows: [WindowSnapshot]
+    let runningBundleIDs: Set<String>
+    private let script: [[MoveOutcome]]
+    private let batches = Mutex<[[WindowMove]]>([])
+
+    init(windows: [WindowSnapshot], runningBundleIDs: Set<String>, script: [[MoveOutcome]]) {
+        self.windows = windows
+        self.runningBundleIDs = runningBundleIDs
+        self.script = script
+    }
+
+    var appliedBatches: [[WindowMove]] {
+        batches.withLock { $0 }
+    }
+
+    func apply(_ moves: [WindowMove]) -> [MoveOutcome] {
+        let call = batches.withLock { batches -> Int in
+            batches.append(moves)
+            return batches.count - 1
+        }
+        guard !script.isEmpty else { return moves.map { _ in .moved } }
+        let outcomes = script[min(call, script.count - 1)]
+        return moves.indices.map { outcomes.indices.contains($0) ? outcomes[$0] : .moved }
+    }
+}
+
+/// Opens a `FakeRestoreSession`, or throws a configured error.
+final class FakeWindowRestorer: WindowRestoring {
+    private let error: WindowReadError?
+    let session: FakeRestoreSession
+    private let opens = Mutex(0)
+
+    init(
+        windows: [WindowSnapshot] = [],
+        runningBundleIDs: Set<String> = [],
+        script: [[MoveOutcome]] = [],
+        error: WindowReadError? = nil
+    ) {
+        self.error = error
+        session = FakeRestoreSession(windows: windows, runningBundleIDs: runningBundleIDs, script: script)
+    }
+
+    var openCount: Int {
+        opens.withLock { $0 }
+    }
+
+    func openSession() throws(WindowReadError) -> any WindowRestoreSession {
+        opens.withLock { $0 += 1 }
+        if let error {
+            throw error
+        }
+        return session
+    }
+}

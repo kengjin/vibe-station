@@ -141,8 +141,8 @@ Optional global hotkey to re-apply the layout: not in v1, but cheap to add later
 [▣ Office]                         ← icon + location name in the menu bar
  ─────────────────────────
  📍 Office  (3 displays)    Rename…
- Save layout now            ⌘S
- Restore layout             ⌘R
+ Save layout now            ⌃⌥⌘S
+ Restore layout             ⌃⌥⌘R
  Auto-save                  ✓
  ─────────────────────────
  Locations ▸  Office · Home desk · Laptop only   (switch, rename, delete, forget)

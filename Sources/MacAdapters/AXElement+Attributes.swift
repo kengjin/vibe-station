@@ -53,6 +53,25 @@ extension AXUIElement {
             .map { unsafeDowncast($0, to: AXUIElement.self) }
     }
 
+    /// Writes a position. Returns the AX error code (`.success` on success).
+    func set(_ attribute: String, point: CGPoint) -> AXError {
+        var point = point
+        guard let value = AXValueCreate(.cgPoint, &point) else { return .cannotComplete }
+        return AXUIElementSetAttributeValue(self, attribute as CFString, value)
+    }
+
+    /// Writes a size. Returns the AX error code (`.success` on success).
+    func set(_ attribute: String, size: CGSize) -> AXError {
+        var size = size
+        guard let value = AXValueCreate(.cgSize, &size) else { return .cannotComplete }
+        return AXUIElementSetAttributeValue(self, attribute as CFString, value)
+    }
+
+    /// Writes a boolean. Returns the AX error code (`.success` on success).
+    func set(_ attribute: String, bool: Bool) -> AXError {
+        AXUIElementSetAttributeValue(self, attribute as CFString, bool as CFBoolean)
+    }
+
     private func axValue(_ attribute: String, type: AXValueType) -> AXValue? {
         guard let raw = try? value(attribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
         let value = unsafeDowncast(raw, to: AXValue.self)

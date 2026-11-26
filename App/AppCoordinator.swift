@@ -8,6 +8,7 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
     case invalidName(LocationError)
     case saveFailed(StoreError)
     case notReadyToSave
+    case noSavedLayout
     case accessibilityNeeded
     case windowReadFailed
     case locationChanged
@@ -24,6 +25,8 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
             "Couldn't save the location. Check disk space and permissions, then try again."
         case .notReadyToSave:
             "Name this location before saving its layout."
+        case .noSavedLayout:
+            "There's no saved layout for this location yet. Use Save Layout Now first."
         case .accessibilityNeeded:
             "Vibe Station needs Accessibility access to read window positions."
         case .windowReadFailed:
@@ -44,10 +47,14 @@ final class AppCoordinator {
     private(set) var isAccessibilityGranted: Bool
     private(set) var isSaving = false
     private(set) var lastSaveSummary: String?
+    private(set) var isRestoring = false
+    private(set) var lastRestoreSummary: String?
 
     @ObservationIgnored private let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
     @ObservationIgnored private let windowProvider: any WindowProviding
+    @ObservationIgnored private let windowRestorer: any WindowRestoring
+    @ObservationIgnored private let secondPassDelay: Duration
     @ObservationIgnored private let accessibility: any AccessibilityPermission
     @ObservationIgnored private let layoutFilter: LayoutFilter
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -61,6 +68,8 @@ final class AppCoordinator {
         displayProvider: any DisplayProviding = CGDisplayProvider(),
         repository: any LocationRepository,
         windowProvider: any WindowProviding = AXWindowProvider(),
+        windowRestorer: any WindowRestoring = AXWindowRestorer(),
+        secondPassDelay: Duration = .milliseconds(500),
         accessibility: any AccessibilityPermission = SystemAccessibilityPermission(),
         layoutFilter: LayoutFilter = LayoutFilter(),
         now: @escaping @Sendable () -> Date = Date.init,
@@ -70,6 +79,8 @@ final class AppCoordinator {
         self.displayProvider = displayProvider
         self.repository = repository
         self.windowProvider = windowProvider
+        self.windowRestorer = windowRestorer
+        self.secondPassDelay = secondPassDelay
         self.accessibility = accessibility
         self.layoutFilter = layoutFilter
         self.now = now
@@ -165,6 +176,76 @@ final class AppCoordinator {
         try persist(updated)
         send(.locationsUpdated(updated))
         lastSaveSummary = Self.summary(for: layout)
+    }
+
+    var canRestoreLayout: Bool {
+        isAccessibilityGranted && currentPreferredLayout != nil && !isRestoring && !isSaving
+    }
+
+    /// Moves running apps' windows to the current location's saved layout. Never changes saved data.
+    func restoreLayout() async throws(CoordinatorError) {
+        guard let location = tracker.currentLocation, let layout = location.preferredLayout else {
+            throw .noSavedLayout
+        }
+        guard isAccessibilityGranted else { throw .accessibilityNeeded }
+        isRestoring = true
+        defer { isRestoring = false }
+        let (plan, outcomes) = try await runRestore(layout: layout)
+        guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
+        let summary = RestoreSummary(plan: plan, outcomes: outcomes).text
+        lastRestoreSummary = summary
+        Self.log.notice("Restore finished: \(summary, privacy: .public)")
+    }
+
+    private func runRestore(layout: Layout) async throws(CoordinatorError) -> (RestorePlan, [MoveOutcome]) {
+        let restorer = windowRestorer
+        let displays = tracker.currentDisplays
+        let filter = layoutFilter
+        let delay = secondPassDelay
+        let result = await Task.detached { () -> Result<(RestorePlan, [MoveOutcome]), WindowReadError> in
+            do throws(WindowReadError) {
+                let session = try restorer.openSession()
+                let plan = RestorePlanner.plan(
+                    layout: layout,
+                    live: session.windows,
+                    runningBundleIDs: session.runningBundleIDs,
+                    displays: displays,
+                    filter: filter
+                )
+                let outcomes = await Self.applyWithSecondPass(plan.moves, session: session, delay: delay)
+                return .success((plan, outcomes))
+            } catch {
+                return .failure(error)
+            }
+        }.value
+        switch result {
+        case let .success(value):
+            return value
+        case .failure(.accessibilityNotGranted):
+            isAccessibilityGranted = false
+            throw .accessibilityNeeded
+        case let .failure(.readFailed(message)):
+            Self.log.error("Restore failed: \(message, privacy: .public)")
+            throw .windowReadFailed
+        }
+    }
+
+    /// Applies the moves, waits, then retries only those that didn't land (apps that animate or snap back).
+    private nonisolated static func applyWithSecondPass(
+        _ moves: [WindowMove],
+        session: any WindowRestoreSession,
+        delay: Duration
+    ) async -> [MoveOutcome] {
+        var outcomes = session.apply(moves)
+        let retryIndices = outcomes.indices.filter { outcomes[$0] != .moved }
+        guard !retryIndices.isEmpty else { return outcomes }
+        // Task.sleep only throws CancellationError; a cancelled restore still finishes its second pass.
+        try? await Task.sleep(for: delay)
+        let retried = session.apply(retryIndices.map { moves[$0] })
+        for (index, outcome) in zip(retryIndices, retried) {
+            outcomes[index] = outcome
+        }
+        return outcomes
     }
 
     /// Logs every window that won't be saved and why, so a missing window can be explained

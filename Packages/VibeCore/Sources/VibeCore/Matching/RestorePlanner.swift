@@ -1,0 +1,72 @@
+import Foundation
+
+/// Works out which live windows to move where, without touching any of them.
+public enum RestorePlanner {
+    /// A window within this many points of its target on every edge counts as in place.
+    public static let inPlaceTolerance = 1.0
+
+    public static func plan(
+        layout: Layout,
+        live: [WindowSnapshot],
+        runningBundleIDs: Set<String>,
+        displays: [DisplayInfo],
+        filter: LayoutFilter
+    ) -> RestorePlan {
+        let (runningRecords, notRunning) = partition(layout.windows) { runningBundleIDs.contains($0.bundleID) }
+        // Only standard windows may be moved; keep original indexes so moves point into `live`.
+        let movable = live.indices.filter { filter.accepts(live[$0]) }
+        let result = WindowMatcher.match(records: runningRecords, live: movable.map { live[$0] })
+        var moves: [WindowMove] = []
+        var alreadyInPlace = 0
+        for match in result.matches {
+            let liveIndex = movable[match.liveIndex]
+            if let move = move(for: match.record, live: live[liveIndex], liveIndex: liveIndex, displays: displays) {
+                moves.append(move)
+            } else {
+                alreadyInPlace += 1
+            }
+        }
+        return RestorePlan(
+            moves: moves,
+            alreadyInPlace: alreadyInPlace,
+            appNotRunning: notRunning,
+            windowNotFound: result.unmatched
+        )
+    }
+
+    /// The move needed, or nil if the window is already where (and how) it was saved.
+    private static func move(
+        for record: WindowRecord,
+        live: WindowSnapshot,
+        liveIndex: Int,
+        displays: [DisplayInfo]
+    ) -> WindowMove? {
+        let minimize: Bool? = record.isMinimized == live.isMinimized ? nil : record.isMinimized
+        if record.isMinimized, live.isMinimized {
+            return nil
+        }
+        // A display that isn't connected (shouldn't happen for the same location) falls back to the first one.
+        guard let display = displays.first(where: { $0.key == record.displayKey }) ?? displays.first else {
+            return nil
+        }
+        let target = LayoutGeometry.absoluteFrame(for: record, on: display)
+        if minimize == nil, isClose(live.frame, target) {
+            return nil
+        }
+        return WindowMove(liveIndex: liveIndex, target: target, minimize: minimize)
+    }
+
+    private static func isClose(_ lhs: Rect, _ rhs: Rect) -> Bool {
+        abs(lhs.x - rhs.x) <= inPlaceTolerance
+            && abs(lhs.y - rhs.y) <= inPlaceTolerance
+            && abs(lhs.width - rhs.width) <= inPlaceTolerance
+            && abs(lhs.height - rhs.height) <= inPlaceTolerance
+    }
+
+    private static func partition(
+        _ records: [WindowRecord],
+        by predicate: (WindowRecord) -> Bool
+    ) -> ([WindowRecord], [WindowRecord]) {
+        (records.filter(predicate), records.filter { !predicate($0) })
+    }
+}

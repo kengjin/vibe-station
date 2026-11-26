@@ -1,0 +1,98 @@
+import Foundation
+
+/// One window to move. `liveIndex` points into the live snapshots the plan was made from.
+public struct WindowMove: Equatable, Sendable {
+    public let liveIndex: Int
+    public let target: Rect
+    /// Nil leaves the minimised state alone; otherwise set it to this value.
+    public let minimize: Bool?
+
+    public init(liveIndex: Int, target: Rect, minimize: Bool?) {
+        self.liveIndex = liveIndex
+        self.target = target
+        self.minimize = minimize
+    }
+}
+
+/// What a restore will do, worked out before touching any window.
+public struct RestorePlan: Equatable, Sendable {
+    public let moves: [WindowMove]
+    /// Matched windows that are already where they belong.
+    public let alreadyInPlace: Int
+    /// Saved windows whose app isn't running (launched from Phase 4).
+    public let appNotRunning: [WindowRecord]
+    /// Saved windows whose app is running but has no window left to match.
+    public let windowNotFound: [WindowRecord]
+
+    public init(
+        moves: [WindowMove],
+        alreadyInPlace: Int,
+        appNotRunning: [WindowRecord],
+        windowNotFound: [WindowRecord]
+    ) {
+        self.moves = moves
+        self.alreadyInPlace = alreadyInPlace
+        self.appNotRunning = appNotRunning
+        self.windowNotFound = windowNotFound
+    }
+}
+
+/// The outcome of applying one move.
+public enum MoveOutcome: Equatable, Sendable {
+    case moved
+    /// The window ended up somewhere else (app refused or clamped it).
+    case mismatch(actual: Rect)
+    /// The window went away or rejected the change.
+    case failed(String)
+}
+
+/// Counts shown in the menu after a restore.
+public struct RestoreSummary: Equatable, Sendable {
+    public let moved: Int
+    public let alreadyInPlace: Int
+    public let failed: Int
+    public let appsNotRunning: Int
+    public let windowsNotFound: Int
+
+    public init(moved: Int, alreadyInPlace: Int, failed: Int, appsNotRunning: Int, windowsNotFound: Int) {
+        self.moved = moved
+        self.alreadyInPlace = alreadyInPlace
+        self.failed = failed
+        self.appsNotRunning = appsNotRunning
+        self.windowsNotFound = windowsNotFound
+    }
+
+    /// Builds a summary from a plan and the final outcome of each move.
+    public init(plan: RestorePlan, outcomes: [MoveOutcome]) {
+        let moved = outcomes.filter { $0 == .moved }.count
+        self.init(
+            moved: moved,
+            alreadyInPlace: plan.alreadyInPlace,
+            failed: outcomes.count - moved,
+            appsNotRunning: Set(plan.appNotRunning.map(\.bundleID)).count,
+            windowsNotFound: plan.windowNotFound.count
+        )
+    }
+
+    /// e.g. "Restored 8 windows · 2 already in place · 1 app not running".
+    public var text: String {
+        var parts = ["Restored \(moved) \(Self.plural(moved, "window"))"]
+        if alreadyInPlace > 0 {
+            parts.append("\(alreadyInPlace) already in place")
+        }
+        if failed > 0 {
+            parts.append("\(failed) couldn't be moved")
+        }
+        if appsNotRunning > 0 {
+            parts.append("\(appsNotRunning) \(Self.plural(appsNotRunning, "app")) not running")
+        }
+        if windowsNotFound > 0 {
+            parts.append("\(windowsNotFound) \(Self.plural(windowsNotFound, "window")) not found")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private static func plural(_ count: Int, _ word: String) -> String {
+        count == 1 ? word : word + "s"
+    }
+}

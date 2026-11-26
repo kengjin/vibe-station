@@ -48,7 +48,7 @@ Setup: the signed Release build, an already named location, and several apps ope
 - [x] Before access is granted, the menu shows "Grant Accessibility Access…" and Save Layout Now is disabled
 - [x] "Grant Accessibility Access…" shows the system prompt and opens Privacy & Security ▸ Accessibility. Turn Vibe Station on, and within a few seconds the grant button disappears and Save Layout Now is enabled.
 - [x] Rebuild and relaunch: access is still granted (stable signing)
-- [x] Save Layout Now (⌘S) shows "Saved N windows from M apps at <time>", and the menu shows "Saved layout: N windows, M apps"
+- [x] Save Layout Now (⌃⌥⌘S) shows "Saved N windows from M apps at <time>", and the menu shows "Saved layout: N windows, M apps"
 - [x] `locations.json` has a `pinnedLayout` for the current location, with one record per standard window. Dialogs, panels, full-screen windows and tiny windows aren't included, and the minimised window has `"isMinimized": true`.
 - [x] Each window's `displayKey` matches the display it's on, and its `frameInDisplay` roughly matches its position on that display
 - [ ] On an unnamed ("New location") set of displays, Save Layout Now is disabled with the hint "Name this location to save its layout"
@@ -65,7 +65,20 @@ _Last run 2026-11-27 with the built-in display and the DELL U4025QW: 8 windows s
 
 ## Phase 3: Restore (running apps)
 
-_To be written at the start of this phase._
+Setup: a location with a saved layout (Save Layout Now), and the apps in it running.
+
+- [x] Drag several windows to the wrong place or size, including at least one onto the other display. Restore Layout (⌃⌥⌘R) puts each back within about 2 pt, and the summary reads "Restored N windows…".
+- [x] With another app in front (menu closed), ⌃⌥⌘R restores the layout and ⌃⌥⌘S saves it. Browser ⌘R still reloads.
+- [x] Restoring again straight away reports them as "already in place" and moves nothing
+- [ ] Device Hub returns to its saved size, not just its position (size → position → size)
+- [ ] An app with two windows (e.g. two Chrome windows) gets each window back in its own spot (matched by title)
+- [ ] Minimise a window that was saved open: Restore un-minimises it and puts it back
+- [ ] Chrome or an Electron app (Claude, Cursor) moves without a long animation and lands on target (enhanced UI is turned off while moving)
+- [ ] Quit an app that's in the layout: the summary says "1 app not running" (launching it is Phase 4)
+- [ ] Close one of an app's windows: the summary says "1 window not found"
+- [ ] Dialogs, panels and windows on other desktops are never moved
+- [x] Restore never changes `locations.json` (check its timestamp)
+- [x] Log check: `/usr/bin/log show --last 5m --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact` shows the restore summary, plus a "Move failed" line for any window that couldn't be moved
 
 ## Phase 4: Auto
 
