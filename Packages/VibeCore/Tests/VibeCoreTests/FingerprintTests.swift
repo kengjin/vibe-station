@@ -140,14 +140,25 @@ struct LocationLayoutTests {
         #expect(location.preferredLayout == nil)
     }
 
-    @Test("the pinned layout is preferred over the auto-saved one")
-    func pinnedPreferred() throws {
+    @Test("restore uses whichever layout was saved last")
+    func newerWins() throws {
+        let older = Layout(windows: [], capturedAt: Fixtures.fixedDate)
+        let newer = Layout(windows: [Self.record], capturedAt: Fixtures.fixedDate.addingTimeInterval(60))
+        let base = try Fixtures.location("Office", displays: [Fixtures.dell])
+        #expect(base.withLayout(newer).withPinnedLayout(older).preferredLayout == newer)
+        #expect(base.withLayout(older).withPinnedLayout(newer).preferredLayout == newer)
+        #expect(base.withLayout(older).preferredLayout == older)
+        #expect(base.withPinnedLayout(older).preferredLayout == older)
+    }
+
+    @Test("on a tie, the manual save wins")
+    func tiePrefersPinned() throws {
         let auto = Layout(windows: [], capturedAt: Fixtures.fixedDate)
+        let pinned = Layout(windows: [Self.record], capturedAt: Fixtures.fixedDate)
         let location = try Fixtures.location("Office", displays: [Fixtures.dell])
             .withLayout(auto)
-            .withPinnedLayout(Self.layout)
-        #expect(location.preferredLayout == Self.layout)
-        #expect(location.withPinnedLayout(nil).preferredLayout == auto)
+            .withPinnedLayout(pinned)
+        #expect(location.preferredLayout == pinned)
     }
 
     @Test("setting a layout returns a new value and keeps the original unchanged")

@@ -101,7 +101,17 @@ Note: restore uses the pinned layout ("Save Layout Now") when there is one, othe
 
 ## Phase 5: Naming & management
 
-_To be written at the start of this phase._
+Setup: at least three locations. Make extra ones by naming each display set you can produce: monitor plugged in, laptop only, and lid closed (clamshell) with the monitor.
+
+- [x] The menu bar shows the current location's name, and it changes within about 2 s of plugging or unplugging
+- [x] Locations ▸ lists every location alphabetically, with ✓ on the current one. Each one's submenu shows its display count, window count, and when its layout was saved
+- [x] Rename This Location… changes the name in the menu bar straight away, and it survives quitting and relaunching
+- [x] Locations ▸ (another location) ▸ Rename… renames that one without changing the current one
+- [x] Renaming to a name another location already has (any capitalisation) is refused with a clear message
+- [x] Locations ▸ (another location) ▸ Delete… asks first. After Delete, it's gone from the list and from `locations.json`
+- [x] Deleting the current location turns the menu bar into "New location", and Name this location… works again
+- [x] Restore uses the newer layout: Save Layout Now, then move a window and wait for "Auto-saved". Unplug and replug: the moved window stays where you moved it
+- [x] The "Saved layout" line in the menu shows the time of the layout restore will use
 
 ## Phase 6: Extras
 

@@ -13,9 +13,9 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
     public let name: String
     public let fingerprint: LocationFingerprint
     public let createdAt: Date
-    /// Last auto-saved layout (auto-save arrives in Phase 4).
+    /// Last auto-saved layout.
     public let layout: Layout?
-    /// Layout saved with "Save layout now". Preferred on restore when present.
+    /// Layout saved with "Save layout now". Restore uses the newer of the two.
     public let pinnedLayout: Layout?
 
     private init(
@@ -34,9 +34,11 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
         self.pinnedLayout = pinnedLayout
     }
 
-    /// The layout to restore: the pinned one if set, otherwise the auto-saved one.
+    /// The layout to restore: whichever was saved last, the auto-saved one or
+    /// the one from "Save layout now". On a tie, the manual save wins.
     public var preferredLayout: Layout? {
-        pinnedLayout ?? layout
+        guard let pinnedLayout, let layout else { return pinnedLayout ?? layout }
+        return layout.capturedAt > pinnedLayout.capturedAt ? layout : pinnedLayout
     }
 
     /// Creates a location with a validated name.

@@ -12,6 +12,8 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
     case accessibilityNeeded
     case windowReadFailed
     case locationChanged
+    case duplicateName(String)
+    case locationNotFound
 
     var errorDescription: String? {
         switch self {
@@ -33,6 +35,10 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
             "Couldn't read your windows. Try again in a moment."
         case .locationChanged:
             "Displays changed while saving. Try again."
+        case let .duplicateName(name):
+            "There's already a location called “\(name)”. Choose another name."
+        case .locationNotFound:
+            "That location no longer exists."
         }
     }
 }
@@ -323,28 +329,6 @@ final class AppCoordinator {
         let (next, effects) = tracker.handle(event)
         tracker = next
         effects.forEach(perform)
-    }
-
-    /// Saves the current, unrecognised display set as a named location.
-    func nameCurrentLocation(_ name: String) throws(CoordinatorError) {
-        guard menuStatus.needsName else { throw .notReadyToName }
-        let location: Location
-        do {
-            location = try Location.make(
-                name: name,
-                fingerprint: LocationFingerprint(displays: tracker.currentDisplays)
-            )
-        } catch {
-            throw .invalidName(error)
-        }
-        let updated = tracker.locations + [location]
-        do {
-            try repository.save(updated)
-        } catch {
-            Self.log.error("Saving locations failed: \(String(describing: error), privacy: .public)")
-            throw .saveFailed(error)
-        }
-        send(.locationsUpdated(updated))
     }
 
     private func perform(_ effect: DisplayEffect) {

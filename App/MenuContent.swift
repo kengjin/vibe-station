@@ -16,6 +16,12 @@ struct MenuContent: View {
                 LocationNamePrompt.run { try coordinator.nameCurrentLocation($0) }
             }
         }
+        if let id = coordinator.currentLocationID, let name = coordinator.currentLocationName {
+            Button("Rename This Location…") {
+                LocationNamePrompt.rename(from: name) { try coordinator.renameLocation(id, to: $0) }
+            }
+        }
+        LocationsMenu(coordinator: coordinator)
         if let error = coordinator.lastError {
             Divider()
             Text("⚠︎ \(error)")
@@ -52,8 +58,11 @@ struct MenuContent: View {
                 .disabled(true)
         }
         if let layout = coordinator.currentPreferredLayout {
-            Text("Saved layout: \(layout.windows.count) windows, \(layout.appCount) apps")
-                .disabled(true)
+            Text(
+                "Saved layout: \(layout.windows.count) windows, \(layout.appCount) apps · "
+                    + LocationsMenu.when(layout.capturedAt)
+            )
+            .disabled(true)
         }
         if let summary = coordinator.lastSaveSummary {
             Text(summary)
