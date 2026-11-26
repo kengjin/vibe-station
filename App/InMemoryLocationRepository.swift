@@ -9,6 +9,7 @@ final class InMemoryLocationRepository: LocationRepository {
         var locations: [Location]
         var loadError: StoreError?
         var saveError: StoreError?
+        var saveCount = 0
     }
 
     private let state: Mutex<State>
@@ -19,6 +20,11 @@ final class InMemoryLocationRepository: LocationRepository {
 
     var saved: [Location] {
         state.withLock { $0.locations }
+    }
+
+    /// Number of successful saves.
+    var saveCount: Int {
+        state.withLock { $0.saveCount }
     }
 
     func setSaveError(_ error: StoreError?) {
@@ -39,6 +45,7 @@ final class InMemoryLocationRepository: LocationRepository {
                 return error
             }
             state.locations = locations
+            state.saveCount += 1
             return nil
         }
         if let error {

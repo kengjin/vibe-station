@@ -1,0 +1,49 @@
+import Foundation
+
+/// Where preferences are kept. `UserDefaults` in the app; in memory in tests,
+/// so tests never touch the real app's settings.
+protocol PreferenceStorage: AnyObject, Sendable {
+    func bool(forKey key: String) -> Bool?
+    func set(_ value: Bool, forKey key: String)
+}
+
+/// `UserDefaults` is documented as thread-safe.
+final class UserDefaultsPreferenceStorage: PreferenceStorage, @unchecked Sendable {
+    private let defaults: UserDefaults
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    func bool(forKey key: String) -> Bool? {
+        // Only a real Bool counts; anything else (missing, or a hand-edited wrong type) means "use the default".
+        defaults.object(forKey: key) as? Bool
+    }
+
+    func set(_ value: Bool, forKey key: String) {
+        defaults.set(value, forKey: key)
+    }
+}
+
+/// The app's user settings, with their defaults.
+struct Preferences: Sendable {
+    private enum Key {
+        static let autoSave = "autoSaveEnabled"
+    }
+
+    static let defaultAutoSave = true
+
+    private let storage: any PreferenceStorage
+
+    init(storage: any PreferenceStorage = UserDefaultsPreferenceStorage()) {
+        self.storage = storage
+    }
+
+    var isAutoSaveEnabled: Bool {
+        storage.bool(forKey: Key.autoSave) ?? Self.defaultAutoSave
+    }
+
+    func setAutoSaveEnabled(_ enabled: Bool) {
+        storage.set(enabled, forKey: Key.autoSave)
+    }
+}

@@ -82,7 +82,22 @@ Setup: a location with a saved layout (Save Layout Now), and the apps in it runn
 
 ## Phase 4: Auto
 
-_To be written at the start of this phase._
+Setup: the "Home" location with its monitor connected. Watch the log in a terminal:
+`/usr/bin/log stream --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact`
+
+Note: restore uses the pinned layout ("Save Layout Now") when there is one, otherwise the auto-saved one. Auto-save only ever writes the auto layout.
+
+- [x] Move or resize a window and leave it. About 2 s later the log shows "Auto-saved N windows", and `locations.json` has a new `layout.capturedAt`
+- [ ] Dragging a window around continuously doesn't log a save until you stop
+- [ ] Switching between apps without moving anything doesn't rewrite `locations.json`
+- [x] Unplug the monitor. The log shows no "Auto-saved" while macOS piles windows onto the laptop screen, and the saved Home layout is unchanged afterwards
+- [x] Plug the monitor back in. Within a few seconds, with no clicks, the windows go back and the menu shows "Restored N windows…"
+- [ ] Quit an app in the layout (e.g. Preview), then unplug and replug. It's launched in the background and its window is put back; the summary says "1 app launched"
+- [ ] ⌃⌥⌘R also launches a quit app from the layout
+- [ ] Quitting and relaunching Vibe Station doesn't move any windows (no restore at launch)
+- [ ] Unplug and replug quickly (within about a second): only one restore runs, and the log may show "Restore abandoned" for the first
+- [x] Idle CPU: with nothing moving, Activity Monitor shows Vibe Station at about 0% CPU
+- [x] Settings… (⌘, in the menu) opens a Settings window in front. Turn off "Save layout automatically": moving a window no longer logs "Auto-saved". The setting survives quitting and relaunching. Reconnect restore still works with it off
 
 ## Phase 5: Naming & management
 

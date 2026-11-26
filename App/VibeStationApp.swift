@@ -26,5 +26,9 @@ struct VibeStationApp: App {
                 .labelStyle(.titleAndIcon)
         }
         .menuBarExtraStyle(.menu)
+
+        Settings {
+            SettingsView(coordinator: coordinator)
+        }
     }
 }

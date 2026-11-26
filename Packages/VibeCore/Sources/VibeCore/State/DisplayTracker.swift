@@ -22,6 +22,9 @@ public enum DisplayEffect: Equatable, Sendable {
     case locationEntered(Location)
     /// Displays settled on a set that no saved location matches.
     case unknownLocationDetected(LocationFingerprint)
+    /// Displays came back to a saved location that has a layout: restore it.
+    /// Not sent for the first settle after launch, so starting the app never moves windows.
+    case restoreRequested(Location)
 }
 
 /// Where the current displays resolved to once they settled.
@@ -63,12 +66,23 @@ public struct DisplayTracker: Equatable, Sendable {
     public let phase: DisplayPhase
     public let locations: [Location]
     public let settleDelay: Duration
+    /// Bumped on every reconfiguration event. Work started in one generation
+    /// (an auto-save read, a restore) is discarded if it finishes in another,
+    /// even when the displays end up back where they were.
+    public let generation: Int
+
+    private init(phase: DisplayPhase, locations: [Location], settleDelay: Duration, generation: Int) {
+        self.phase = phase
+        self.locations = locations
+        self.settleDelay = settleDelay
+        self.generation = generation
+    }
 
     public static func initial(
         locations: [Location],
         settleDelay: Duration = defaultSettleDelay
     ) -> DisplayTracker {
-        DisplayTracker(phase: .starting, locations: locations, settleDelay: settleDelay)
+        DisplayTracker(phase: .starting, locations: locations, settleDelay: settleDelay, generation: 0)
     }
 
     public var isAutoSaveAllowed: Bool {
@@ -104,7 +118,7 @@ public struct DisplayTracker: Equatable, Sendable {
     public func handle(_ event: DisplayEvent) -> (DisplayTracker, [DisplayEffect]) {
         switch event {
         case .reconfigurationBegan, .reconfigurationEnded:
-            (with(phase: .reconfiguring), [.scheduleSettle(after: settleDelay)])
+            (with(phase: .reconfiguring, generation: generation + 1), [.scheduleSettle(after: settleDelay)])
         case let .settled(displays):
             settle(on: displays)
         case let .locationsUpdated(newLocations):
@@ -124,22 +138,31 @@ public struct DisplayTracker: Equatable, Sendable {
             return (self, [])
         }
         switch status {
-        case let .known(location, _): return (next, [.locationEntered(location)])
-        case let .unknown(fingerprint, _): return (next, [.unknownLocationDetected(fingerprint)])
+        case let .known(location, _):
+            let reconnected = phase == .reconfiguring && location.preferredLayout != nil
+            return (next, [.locationEntered(location)] + (reconnected ? [.restoreRequested(location)] : []))
+        case let .unknown(fingerprint, _):
+            return (next, [.unknownLocationDetected(fingerprint)])
         }
     }
 
     /// New locations list; if stable, re-resolve the label without re-entering.
     private func relabel(with newLocations: [Location]) -> DisplayTracker {
         guard case let .stable(status) = phase else {
-            return DisplayTracker(phase: phase, locations: newLocations, settleDelay: settleDelay)
+            return DisplayTracker(
+                phase: phase, locations: newLocations, settleDelay: settleDelay, generation: generation
+            )
         }
         let updated = Self.resolve(status.displays, in: newLocations)
-        return DisplayTracker(phase: .stable(updated), locations: newLocations, settleDelay: settleDelay)
+        return DisplayTracker(
+            phase: .stable(updated), locations: newLocations, settleDelay: settleDelay, generation: generation
+        )
     }
 
-    private func with(phase newPhase: DisplayPhase) -> DisplayTracker {
-        DisplayTracker(phase: newPhase, locations: locations, settleDelay: settleDelay)
+    private func with(phase newPhase: DisplayPhase, generation newGeneration: Int? = nil) -> DisplayTracker {
+        DisplayTracker(
+            phase: newPhase, locations: locations, settleDelay: settleDelay, generation: newGeneration ?? generation
+        )
     }
 
     private static func resolve(_ displays: [DisplayInfo], in locations: [Location]) -> LocationStatus {

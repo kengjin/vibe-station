@@ -19,7 +19,7 @@ public struct RestorePlan: Equatable, Sendable {
     public let moves: [WindowMove]
     /// Matched windows that are already where they belong.
     public let alreadyInPlace: Int
-    /// Saved windows whose app isn't running (launched from Phase 4).
+    /// Saved windows whose app isn't running.
     public let appNotRunning: [WindowRecord]
     /// Saved windows whose app is running but has no window left to match.
     public let windowNotFound: [WindowRecord]
@@ -53,24 +53,40 @@ public struct RestoreSummary: Equatable, Sendable {
     public let failed: Int
     public let appsNotRunning: Int
     public let windowsNotFound: Int
+    public let appsLaunched: Int
+    public let appsFailedToLaunch: Int
 
-    public init(moved: Int, alreadyInPlace: Int, failed: Int, appsNotRunning: Int, windowsNotFound: Int) {
+    public init(
+        moved: Int,
+        alreadyInPlace: Int,
+        failed: Int,
+        appsNotRunning: Int,
+        windowsNotFound: Int,
+        appsLaunched: Int = 0,
+        appsFailedToLaunch: Int = 0
+    ) {
         self.moved = moved
         self.alreadyInPlace = alreadyInPlace
         self.failed = failed
         self.appsNotRunning = appsNotRunning
         self.windowsNotFound = windowsNotFound
+        self.appsLaunched = appsLaunched
+        self.appsFailedToLaunch = appsFailedToLaunch
     }
 
-    /// Builds a summary from a plan and the final outcome of each move.
-    public init(plan: RestorePlan, outcomes: [MoveOutcome]) {
+    /// Builds a summary from the final plan, the outcome of each move, and any launches.
+    /// Apps that failed to launch are reported once, as failures, not also as "not running".
+    public init(plan: RestorePlan, outcomes: [MoveOutcome], launch: LaunchReport = .none) {
         let moved = outcomes.filter { $0 == .moved }.count
+        let notRunning = Set(plan.appNotRunning.map(\.bundleID)).subtracting(launch.failed)
         self.init(
             moved: moved,
             alreadyInPlace: plan.alreadyInPlace,
             failed: outcomes.count - moved,
-            appsNotRunning: Set(plan.appNotRunning.map(\.bundleID)).count,
-            windowsNotFound: plan.windowNotFound.count
+            appsNotRunning: notRunning.count,
+            windowsNotFound: plan.windowNotFound.count,
+            appsLaunched: launch.launched.count,
+            appsFailedToLaunch: launch.failed.count
         )
     }
 
@@ -79,6 +95,12 @@ public struct RestoreSummary: Equatable, Sendable {
         var parts = ["Restored \(moved) \(Self.plural(moved, "window"))"]
         if alreadyInPlace > 0 {
             parts.append("\(alreadyInPlace) already in place")
+        }
+        if appsLaunched > 0 {
+            parts.append("\(appsLaunched) \(Self.plural(appsLaunched, "app")) launched")
+        }
+        if appsFailedToLaunch > 0 {
+            parts.append("\(appsFailedToLaunch) \(Self.plural(appsFailedToLaunch, "app")) couldn't be launched")
         }
         if failed > 0 {
             parts.append("\(failed) couldn't be moved")

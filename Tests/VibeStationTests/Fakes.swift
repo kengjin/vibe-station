@@ -1,5 +1,7 @@
+import Foundation
 import Synchronization
 import VibeCore
+@testable import VibeStation
 
 /// Returns a settable list of displays.
 final class FakeDisplayProvider: DisplayProviding {
@@ -33,13 +35,21 @@ enum TestDisplays {
 final class FakeWindowProvider: WindowProviding {
     private let outcome: Mutex<Result<[WindowSnapshot], WindowReadError>>
     private let calls = Mutex(0)
+    /// Runs inside `snapshot()`, e.g. to change the displays mid-read.
+    private let onSnapshot: (@Sendable () -> Void)?
 
-    init(_ snapshots: [WindowSnapshot] = []) {
+    init(_ snapshots: [WindowSnapshot] = [], onSnapshot: (@Sendable () -> Void)? = nil) {
         outcome = Mutex(.success(snapshots))
+        self.onSnapshot = onSnapshot
     }
 
     init(error: WindowReadError) {
         outcome = Mutex(.failure(error))
+        onSnapshot = nil
+    }
+
+    func set(_ snapshots: [WindowSnapshot]) {
+        outcome.withLock { $0 = .success(snapshots) }
     }
 
     var callCount: Int {
@@ -48,6 +58,7 @@ final class FakeWindowProvider: WindowProviding {
 
     func snapshot() throws(WindowReadError) -> [WindowSnapshot] {
         calls.withLock { $0 += 1 }
+        onSnapshot?()
         return try outcome.withLock { $0 }.get()
     }
 }
@@ -121,7 +132,8 @@ final class FakeRestoreSession: WindowRestoreSession {
 /// Opens a `FakeRestoreSession`, or throws a configured error.
 final class FakeWindowRestorer: WindowRestoring {
     private let error: WindowReadError?
-    let session: FakeRestoreSession
+    /// Sessions returned by successive `openSession()` calls; the last one repeats.
+    let sessions: [FakeRestoreSession]
     private let opens = Mutex(0)
 
     init(
@@ -131,7 +143,16 @@ final class FakeWindowRestorer: WindowRestoring {
         error: WindowReadError? = nil
     ) {
         self.error = error
-        session = FakeRestoreSession(windows: windows, runningBundleIDs: runningBundleIDs, script: script)
+        sessions = [FakeRestoreSession(windows: windows, runningBundleIDs: runningBundleIDs, script: script)]
+    }
+
+    init(sessions: [FakeRestoreSession]) {
+        error = nil
+        self.sessions = sessions
+    }
+
+    var session: FakeRestoreSession {
+        sessions[0]
     }
 
     var openCount: Int {
@@ -139,10 +160,52 @@ final class FakeWindowRestorer: WindowRestoring {
     }
 
     func openSession() throws(WindowReadError) -> any WindowRestoreSession {
-        opens.withLock { $0 += 1 }
+        let index = opens.withLock { count -> Int in
+            count += 1
+            return count - 1
+        }
         if let error {
             throw error
         }
-        return session
+        return sessions[min(index, sessions.count - 1)]
+    }
+}
+
+/// Records launch requests and reports the configured failures.
+final class FakeAppLauncher: AppLaunching {
+    private let failing: Set<String>
+    private let requests = Mutex<[[AppToLaunch]]>([])
+    /// Runs on the main actor during each launch, e.g. to change displays mid-restore.
+    private let onLaunch: (@MainActor @Sendable () -> Void)?
+
+    init(failing: Set<String> = [], onLaunch: (@MainActor @Sendable () -> Void)? = nil) {
+        self.failing = failing
+        self.onLaunch = onLaunch
+    }
+
+    var launched: [[AppToLaunch]] {
+        requests.withLock { $0 }
+    }
+
+    func launch(_ apps: [AppToLaunch]) async -> LaunchReport {
+        requests.withLock { $0.append(apps) }
+        if let onLaunch {
+            await onLaunch()
+        }
+        let ids = apps.map(\.bundleID)
+        return LaunchReport(launched: ids.filter { !failing.contains($0) }, failed: ids.filter(failing.contains))
+    }
+}
+
+/// Preferences kept in memory, so tests never touch the app's real defaults.
+final class InMemoryPreferenceStorage: PreferenceStorage {
+    private let values = Mutex<[String: Bool]>([:])
+
+    func bool(forKey key: String) -> Bool? {
+        values.withLock { $0[key] }
+    }
+
+    func set(_ value: Bool, forKey key: String) {
+        values.withLock { $0[key] = value }
     }
 }

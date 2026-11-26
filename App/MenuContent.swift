@@ -25,6 +25,7 @@ struct MenuContent: View {
         Text("\(VibeCore.appName) \(VibeCore.version)")
             .disabled(true)
         Divider()
+        SettingsButton()
         Button("Quit \(VibeCore.appName)") {
             NSApplication.shared.terminate(nil)
         }

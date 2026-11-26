@@ -6,4 +6,6 @@
 public enum VibeCore {
     public static let version = "0.1.0"
     public static let appName = "Vibe Station"
+    /// The app's own bundle ID, so it never saves, moves or launches itself.
+    public static let bundleID = "dev.vibestation.VibeStation"
 }

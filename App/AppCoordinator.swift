@@ -40,7 +40,7 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
 @MainActor
 @Observable
 final class AppCoordinator {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AppCoordinator")
+    static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AppCoordinator")
 
     private(set) var tracker: DisplayTracker
     private(set) var lastError: String?
@@ -49,18 +49,28 @@ final class AppCoordinator {
     private(set) var lastSaveSummary: String?
     private(set) var isRestoring = false
     private(set) var lastRestoreSummary: String?
+    /// Whether window changes are saved automatically. Remembered across launches.
+    private(set) var isAutoSaveEnabled: Bool
 
-    @ObservationIgnored private let displayProvider: any DisplayProviding
+    @ObservationIgnored let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
     @ObservationIgnored private let windowProvider: any WindowProviding
     @ObservationIgnored private let windowRestorer: any WindowRestoring
+    @ObservationIgnored private let appLauncher: any AppLaunching
+    @ObservationIgnored let preferences: Preferences
     @ObservationIgnored private let secondPassDelay: Duration
     @ObservationIgnored private let accessibility: any AccessibilityPermission
-    @ObservationIgnored private let layoutFilter: LayoutFilter
-    @ObservationIgnored private let now: @Sendable () -> Date
+    @ObservationIgnored let layoutFilter: LayoutFilter
+    @ObservationIgnored let now: @Sendable () -> Date
+    @ObservationIgnored let autoSaveDelay: Duration
     @ObservationIgnored private let startObserving: Bool
     @ObservationIgnored private var observer: DisplayChangeObserver?
     @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
+    @ObservationIgnored private var windowObserver: WindowChangeObserver?
+    /// The debounced auto-save, if one is waiting or running. Exposed for tests.
+    @ObservationIgnored var pendingAutoSave: Task<Void, Never>?
+    /// The restore started by reconnecting to a location. Exposed for tests.
+    @ObservationIgnored var pendingAutoRestore: Task<Void, Never>?
     @ObservationIgnored private var settleTask: Task<Void, Never>?
     @ObservationIgnored private var hasStarted = false
 
@@ -69,10 +79,13 @@ final class AppCoordinator {
         repository: any LocationRepository,
         windowProvider: any WindowProviding = AXWindowProvider(),
         windowRestorer: any WindowRestoring = AXWindowRestorer(),
+        appLauncher: any AppLaunching = WorkspaceAppLauncher(),
+        preferences: Preferences = Preferences(),
         secondPassDelay: Duration = .milliseconds(500),
         accessibility: any AccessibilityPermission = SystemAccessibilityPermission(),
-        layoutFilter: LayoutFilter = LayoutFilter(),
+        layoutFilter: LayoutFilter = LayoutFilter(excludedBundleIDs: [VibeCore.bundleID]),
         now: @escaping @Sendable () -> Date = Date.init,
+        autoSaveDelay: Duration = AutoSavePolicy.debounce,
         settleDelay: Duration = DisplayTracker.defaultSettleDelay,
         startObserving: Bool = true
     ) {
@@ -80,6 +93,10 @@ final class AppCoordinator {
         self.repository = repository
         self.windowProvider = windowProvider
         self.windowRestorer = windowRestorer
+        self.appLauncher = appLauncher
+        self.preferences = preferences
+        isAutoSaveEnabled = preferences.isAutoSaveEnabled
+        self.autoSaveDelay = autoSaveDelay
         self.secondPassDelay = secondPassDelay
         self.accessibility = accessibility
         self.layoutFilter = layoutFilter
@@ -137,6 +154,9 @@ final class AppCoordinator {
             let accessibilityObserver = AccessibilityChangeObserver { [weak self] in self?.refreshAccessibility() }
             accessibilityObserver.start()
             self.accessibilityObserver = accessibilityObserver
+            let windowObserver = WindowChangeObserver { [weak self] in self?.windowsChanged() }
+            windowObserver.start()
+            self.windowObserver = windowObserver
         }
         refreshAccessibility()
         send(.settled(displayProvider.currentDisplays()))
@@ -146,6 +166,10 @@ final class AppCoordinator {
         let granted = accessibility.isGranted
         if granted != isAccessibilityGranted {
             isAccessibilityGranted = granted
+            if granted {
+                // AXObservers can only be attached once access is granted.
+                windowObserver?.attachToRunningApps()
+            }
         }
     }
 
@@ -182,70 +206,49 @@ final class AppCoordinator {
         isAccessibilityGranted && currentPreferredLayout != nil && !isRestoring && !isSaving
     }
 
-    /// Moves running apps' windows to the current location's saved layout. Never changes saved data.
+    /// Puts the current location's saved layout back: launches missing apps, then moves
+    /// windows. Never changes saved data.
     func restoreLayout() async throws(CoordinatorError) {
         guard let location = tracker.currentLocation, let layout = location.preferredLayout else {
             throw .noSavedLayout
         }
         guard isAccessibilityGranted else { throw .accessibilityNeeded }
         isRestoring = true
+        // A save now would capture windows halfway to their targets.
+        cancelAutoSave()
         defer { isRestoring = false }
-        let (plan, outcomes) = try await runRestore(layout: layout)
+        let report = try await runRestore(layout: layout, generation: tracker.generation)
         guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
-        let summary = RestoreSummary(plan: plan, outcomes: outcomes).text
+        let summary = report.summary.text
         lastRestoreSummary = summary
         Self.log.notice("Restore finished: \(summary, privacy: .public)")
     }
 
-    private func runRestore(layout: Layout) async throws(CoordinatorError) -> (RestorePlan, [MoveOutcome]) {
-        let restorer = windowRestorer
-        let displays = tracker.currentDisplays
-        let filter = layoutFilter
-        let delay = secondPassDelay
-        let result = await Task.detached { () -> Result<(RestorePlan, [MoveOutcome]), WindowReadError> in
-            do throws(WindowReadError) {
-                let session = try restorer.openSession()
-                let plan = RestorePlanner.plan(
-                    layout: layout,
-                    live: session.windows,
-                    runningBundleIDs: session.runningBundleIDs,
-                    displays: displays,
-                    filter: filter
-                )
-                let outcomes = await Self.applyWithSecondPass(plan.moves, session: session, delay: delay)
-                return .success((plan, outcomes))
-            } catch {
-                return .failure(error)
-            }
-        }.value
+    private func runRestore(layout: Layout, generation: Int) async throws(CoordinatorError) -> RestoreReport {
+        let runner = RestoreRunner(
+            restorer: windowRestorer,
+            launcher: appLauncher,
+            displays: tracker.currentDisplays,
+            filter: layoutFilter,
+            secondPassDelay: secondPassDelay
+        )
+        let stillCurrent: @Sendable () async -> Bool = { [weak self] in
+            await MainActor.run { self?.tracker.generation == generation }
+        }
+        let result = await Task.detached { await runner.run(layout, stillCurrent: stillCurrent) }.value
         switch result {
-        case let .success(value):
-            return value
-        case .failure(.accessibilityNotGranted):
+        case let .success(report):
+            return report
+        case .failure(.abandoned):
+            Self.log.notice("Restore abandoned: displays changed")
+            throw .locationChanged
+        case .failure(.read(.accessibilityNotGranted)):
             isAccessibilityGranted = false
             throw .accessibilityNeeded
-        case let .failure(.readFailed(message)):
+        case let .failure(.read(.readFailed(message))):
             Self.log.error("Restore failed: \(message, privacy: .public)")
             throw .windowReadFailed
         }
-    }
-
-    /// Applies the moves, waits, then retries only those that didn't land (apps that animate or snap back).
-    private nonisolated static func applyWithSecondPass(
-        _ moves: [WindowMove],
-        session: any WindowRestoreSession,
-        delay: Duration
-    ) async -> [MoveOutcome] {
-        var outcomes = session.apply(moves)
-        let retryIndices = outcomes.indices.filter { outcomes[$0] != .moved }
-        guard !retryIndices.isEmpty else { return outcomes }
-        // Task.sleep only throws CancellationError; a cancelled restore still finishes its second pass.
-        try? await Task.sleep(for: delay)
-        let retried = session.apply(retryIndices.map { moves[$0] })
-        for (index, outcome) in zip(retryIndices, retried) {
-            outcomes[index] = outcome
-        }
-        return outcomes
     }
 
     /// Logs every window that won't be saved and why, so a missing window can be explained
@@ -261,7 +264,7 @@ final class AppCoordinator {
         }
     }
 
-    private func readWindows() async throws(CoordinatorError) -> [WindowSnapshot] {
+    func readWindows() async throws(CoordinatorError) -> [WindowSnapshot] {
         let provider = windowProvider
         let result = await Task.detached { () -> Result<[WindowSnapshot], WindowReadError> in
             do throws(WindowReadError) {
@@ -282,7 +285,23 @@ final class AppCoordinator {
         }
     }
 
-    private func persist(_ locations: [Location]) throws(CoordinatorError) {
+    /// Turns auto-save on or off and remembers the choice. Turning it off
+    /// cancels a save that's waiting. Restore and Save Layout Now are unaffected.
+    func setAutoSaveEnabled(_ enabled: Bool) {
+        guard enabled != isAutoSaveEnabled else { return }
+        preferences.setAutoSaveEnabled(enabled)
+        isAutoSaveEnabled = enabled
+        if !enabled {
+            cancelAutoSave()
+        }
+        Self.log.notice("Auto-save \(enabled ? "enabled" : "disabled", privacy: .public)")
+    }
+
+    func reportAutoSaveFailure() {
+        lastError = "Auto-save couldn't write the layout. Check disk space and permissions."
+    }
+
+    func persist(_ locations: [Location]) throws(CoordinatorError) {
         do {
             try repository.save(locations)
         } catch {
@@ -297,6 +316,10 @@ final class AppCoordinator {
     }
 
     func send(_ event: DisplayEvent) {
+        if event == .reconfigurationBegan || event == .reconfigurationEnded {
+            // Freeze at once: macOS is about to pile windows onto the remaining screen.
+            cancelAutoSave()
+        }
         let (next, effects) = tracker.handle(event)
         tracker = next
         effects.forEach(perform)
@@ -332,6 +355,8 @@ final class AppCoordinator {
             Self.log.info("Entered location \(location.name, privacy: .private)")
         case let .unknownLocationDetected(fingerprint):
             Self.log.info("Unknown location with \(fingerprint.displayCount) display(s)")
+        case .restoreRequested:
+            scheduleAutoRestore()
         }
     }
 
