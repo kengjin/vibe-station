@@ -1,18 +1,30 @@
 # Vibe Station
 
+**Keep the vibes of your workstation.** Plug into your desk and every window is right where you left it.
+
 Vibe Station is a menu bar app for macOS. It recognises which set of monitors is connected (a named location), remembers the window layout for that location, and puts windows back where they were when you reconnect, launching any missing apps along the way.
 
 ## Status
 
-Early development. See [docs/PLAN.md](docs/PLAN.md) for the phased plan and current progress.
+All planned phases are done (see [docs/PLAN.md](docs/PLAN.md)). Desktop (Spaces) support is experimental and off by default.
+
+## Install
+
+1. Download `VibeStation-<version>.zip` from the [latest release](https://github.com/kengjin/vibe-station/releases/latest) and unzip it.
+2. Move `VibeStation.app` to `/Applications`.
+3. Open it. The app isn't notarized, so the first time macOS blocks it: go to System Settings ▸ Privacy & Security, click **Open Anyway**, and confirm.
+4. When asked, turn on Vibe Station in System Settings ▸ Privacy & Security ▸ Accessibility. It needs this to read and move windows.
+5. Optional: Settings… (⌘, in the menu) ▸ Open at login.
+
+To update, quit Vibe Station and replace the app with the one from a newer release. Accessibility access carries over.
 
 ## Requirements
 
 - macOS 15 Sequoia or later
 - Apple silicon (arm64)
-- Xcode 16 or later
-- [Homebrew](https://brew.sh)
 - Accessibility permission, granted at runtime in System Settings > Privacy & Security > Accessibility
+
+To build from source you also need Xcode 16 or later and [Homebrew](https://brew.sh).
 
 ## Getting started
 
@@ -45,6 +57,9 @@ xcodebuild -scheme VibeStation -destination 'platform=macOS,arch=arm64' build te
 # Format and lint
 swiftformat --lint .
 swiftlint
+
+# Build the signed release zip without publishing (drop --dry-run to publish a GitHub release)
+./scripts/release.sh --dry-run
 ```
 
 ## Project layout
