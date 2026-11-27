@@ -7,6 +7,7 @@ struct VibeStationApp: App {
     @State private var coordinator: AppCoordinator
     /// Kept for the app's lifetime: the hot-key handler points at it.
     @State private var hotKeys: GlobalHotKeys
+    @State private var loginItem = LoginItemModel(service: SMLoginItemService())
 
     init() {
         let coordinator = AppCoordinator.live()
@@ -28,7 +29,7 @@ struct VibeStationApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(coordinator: coordinator)
+            SettingsView(coordinator: coordinator, loginItem: loginItem)
         }
     }
 }

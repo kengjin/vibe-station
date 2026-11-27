@@ -115,7 +115,17 @@ Setup: at least three locations. Make extra ones by naming each display set you 
 
 ## Phase 6: Extras
 
-_To be written at the start of this phase._
+Setup: install with `./scripts/install.sh`, so the app runs from `/Applications`. The Accessibility grant may need re-approving for the new location.
+
+- [x] Settings ▸ Open at login: turn it on. It appears in System Settings ▸ General ▸ Login Items. Log out and in: Vibe Station starts by itself
+- [x] Turn Open at login off: it's gone from Login Items
+- [x] Settings ▸ Excluded apps ▸ Add App…: pick an app (e.g. Preview). Save Layout Now: the saved layout has no Preview windows. Move a Preview window and restore: it isn't moved. Quit Preview and restore: it isn't launched
+- [x] Remove the app from the list with the minus button: it's saved and restored again
+- [x] The excluded list and the auto-save switch are still set after quitting and relaunching
+- [x] Export Locations… writes a JSON file you can read
+- [x] Rename a location, then Import Locations… with that file: after the confirmation it says "0 added, N replaced", and the old name is back
+- [x] Importing a file that isn't an export (e.g. any other .json) shows an error and changes nothing
+- [x] `locations.json.bak` holds the file from before the import
 
 ## Phase 7: Spaces (exp.)
 

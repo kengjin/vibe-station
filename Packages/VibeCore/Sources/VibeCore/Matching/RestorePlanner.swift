@@ -12,7 +12,9 @@ public enum RestorePlanner {
         displays: [DisplayInfo],
         filter: LayoutFilter
     ) -> RestorePlan {
-        let (runningRecords, notRunning) = partition(layout.windows) { runningBundleIDs.contains($0.bundleID) }
+        // Excluded apps are left alone entirely: not moved, launched, or reported missing.
+        let included = layout.windows.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
+        let (runningRecords, notRunning) = partition(included) { runningBundleIDs.contains($0.bundleID) }
         // Only standard windows may be moved; keep original indexes so moves point into `live`.
         let movable = live.indices.filter { filter.accepts(live[$0]) }
         let result = WindowMatcher.match(records: runningRecords, live: movable.map { live[$0] })

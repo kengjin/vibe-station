@@ -199,13 +199,22 @@ final class FakeAppLauncher: AppLaunching {
 
 /// Preferences kept in memory, so tests never touch the app's real defaults.
 final class InMemoryPreferenceStorage: PreferenceStorage {
-    private let values = Mutex<[String: Bool]>([:])
+    private let flags = Mutex<[String: Bool]>([:])
+    private let lists = Mutex<[String: [String]]>([:])
 
     func bool(forKey key: String) -> Bool? {
-        values.withLock { $0[key] }
+        flags.withLock { $0[key] }
     }
 
     func set(_ value: Bool, forKey key: String) {
-        values.withLock { $0[key] = value }
+        flags.withLock { $0[key] = value }
+    }
+
+    func strings(forKey key: String) -> [String]? {
+        lists.withLock { $0[key] }
+    }
+
+    func set(_ value: [String], forKey key: String) {
+        lists.withLock { $0[key] = value }
     }
 }

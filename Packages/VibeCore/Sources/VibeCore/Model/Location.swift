@@ -87,6 +87,18 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
         )
     }
 
+    /// Returns a copy with a different id, used when an import's id clashes with another location.
+    public func withID(_ newID: UUID) -> Location {
+        Location(
+            id: newID,
+            name: name,
+            fingerprint: fingerprint,
+            createdAt: createdAt,
+            layout: layout,
+            pinnedLayout: pinnedLayout
+        )
+    }
+
     private static func validatedName(_ raw: String) throws(LocationError) -> String {
         let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { throw .emptyName }

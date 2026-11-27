@@ -14,6 +14,9 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
     case locationChanged
     case duplicateName(String)
     case locationNotFound
+    case importFailed
+    case importTooLarge
+    case exportFailed
 
     var errorDescription: String? {
         switch self {
@@ -39,6 +42,12 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
             "There's already a location called “\(name)”. Choose another name."
         case .locationNotFound:
             "That location no longer exists."
+        case .importFailed:
+            "That file isn't a Vibe Station export, or it's damaged or from a newer version."
+        case .importTooLarge:
+            "That file is too large to be a Vibe Station export."
+        case .exportFailed:
+            "Couldn't export the locations."
         }
     }
 }
@@ -57,6 +66,8 @@ final class AppCoordinator {
     private(set) var lastRestoreSummary: String?
     /// Whether window changes are saved automatically. Remembered across launches.
     private(set) var isAutoSaveEnabled: Bool
+    /// Apps the user excluded in Settings, by bundle ID, sorted.
+    private(set) var excludedApps: [String]
 
     @ObservationIgnored let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
@@ -66,7 +77,8 @@ final class AppCoordinator {
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored private let secondPassDelay: Duration
     @ObservationIgnored private let accessibility: any AccessibilityPermission
-    @ObservationIgnored let layoutFilter: LayoutFilter
+    /// The filter before the user's exclusions are added.
+    @ObservationIgnored private let baseFilter: LayoutFilter
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let autoSaveDelay: Duration
     @ObservationIgnored private let startObserving: Bool
@@ -89,7 +101,7 @@ final class AppCoordinator {
         preferences: Preferences = Preferences(),
         secondPassDelay: Duration = .milliseconds(500),
         accessibility: any AccessibilityPermission = SystemAccessibilityPermission(),
-        layoutFilter: LayoutFilter = LayoutFilter(excludedBundleIDs: [VibeCore.bundleID]),
+        layoutFilter: LayoutFilter = LayoutFilter(),
         now: @escaping @Sendable () -> Date = Date.init,
         autoSaveDelay: Duration = AutoSavePolicy.debounce,
         settleDelay: Duration = DisplayTracker.defaultSettleDelay,
@@ -105,7 +117,8 @@ final class AppCoordinator {
         self.autoSaveDelay = autoSaveDelay
         self.secondPassDelay = secondPassDelay
         self.accessibility = accessibility
-        self.layoutFilter = layoutFilter
+        baseFilter = layoutFilter
+        excludedApps = preferences.excludedApps
         self.now = now
         isAccessibilityGranted = accessibility.isGranted
         self.startObserving = startObserving
@@ -122,6 +135,21 @@ final class AppCoordinator {
             coordinator.lastError = "Locations can't be saved: the data folder is unavailable."
             return coordinator
         }
+    }
+
+    /// What gets saved, moved and launched: the base filter plus the user's
+    /// exclusions, and never Vibe Station itself.
+    var layoutFilter: LayoutFilter {
+        LayoutFilter(
+            minimumSize: baseFilter.minimumSize,
+            excludedBundleIDs: baseFilter.excludedBundleIDs.union(excludedApps).union([VibeCore.bundleID])
+        )
+    }
+
+    func setExcludedApps(_ bundleIDs: [String]) {
+        preferences.setExcludedApps(bundleIDs)
+        excludedApps = preferences.excludedApps
+        Self.log.notice("Excluded apps: \(self.excludedApps.count)")
     }
 
     var menuStatus: MenuBarStatus {

@@ -11,6 +11,7 @@ Vibe Station is a macOS menu bar app that recognises the connected monitor set a
 ## Setup
 ```bash
 ./scripts/bootstrap.sh   # brew bundle, git hooks, Config/Local.xcconfig, xcodegen
+./scripts/install.sh     # Release build into /Applications, then launch it
 ```
 
 ## Build and test

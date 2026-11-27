@@ -24,6 +24,14 @@ cd vibe-station
 
 The bootstrap script installs the tools in the `Brewfile`, enables the git hooks in `scripts/hooks`, and creates `Config/Local.xcconfig` from the example. Open `Config/Local.xcconfig` and set `DEVELOPMENT_TEAM` to your Apple Developer team ID. That file is git-ignored, so your team ID never leaves your machine.
 
+To install and run it, build a Release copy into `/Applications`:
+
+```bash
+./scripts/install.sh
+```
+
+Grant Accessibility access when asked. Run the same script again to update. "Open at login" in Settings starts the copy in `/Applications`.
+
 ## Development commands
 
 ```bash

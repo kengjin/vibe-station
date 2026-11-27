@@ -13,6 +13,22 @@ public struct LayoutFilter: Equatable, Sendable {
         self.excludedBundleIDs = excludedBundleIDs
     }
 
+    /// Longest bundle ID accepted in the excluded-apps list.
+    public static let maxBundleIDLength = 255
+
+    /// Cleans a user-edited exclusion list: trims, drops blanks and anything
+    /// that can't be a bundle ID, removes duplicates, sorts.
+    public static func normalizedExclusions(_ raw: [String]) -> [String] {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: ".-_"))
+        let cleaned = raw
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { id in
+                !id.isEmpty && id.count <= maxBundleIDLength
+                    && id.unicodeScalars.allSatisfy(allowed.contains)
+            }
+        return Set(cleaned).sorted()
+    }
+
     /// Why a window isn't saved. Logged on each save to explain missing windows.
     public enum SkipReason: Equatable, Sendable, CustomStringConvertible {
         case notStandardWindow(subrole: String?)

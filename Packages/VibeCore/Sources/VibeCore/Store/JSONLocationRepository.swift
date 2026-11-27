@@ -2,8 +2,7 @@ import Foundation
 
 /// Stores locations as a versioned JSON file, with one `.bak` copy of the previous version.
 public struct JSONLocationRepository: LocationRepository {
-    /// The only schema this app writes. Newer files are refused, not overwritten.
-    public static let schemaVersion = 1
+    public static let schemaVersion = LocationCodec.schemaVersion
 
     private static let directoryName = "VibeStation"
     private static let fileName = "locations.json"
@@ -35,13 +34,11 @@ public struct JSONLocationRepository: LocationRepository {
 
     public func load() throws(StoreError) -> [Location] {
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return [] }
-        let data = try readData()
-        return try decodeLocations(from: data)
+        return try LocationCodec.decode(readData())
     }
 
     public func save(_ locations: [Location]) throws(StoreError) {
-        try Self.validate(locations)
-        let data = try encode(locations)
+        let data = try LocationCodec.encode(locations)
         try ensureParentDirectory()
         try backupExistingFile()
         do {
@@ -61,44 +58,7 @@ public struct JSONLocationRepository: LocationRepository {
         }
     }
 
-    private func decodeLocations(from data: Data) throws(StoreError) -> [Location] {
-        let probe = try decodeVersion(from: data)
-        guard probe.schemaVersion <= Self.schemaVersion else {
-            throw .unsupportedVersion(probe.schemaVersion)
-        }
-        let envelope = try decodeEnvelope(from: data)
-        try Self.validate(envelope.locations)
-        return envelope.locations
-    }
-
-    private func decodeVersion(from data: Data) throws(StoreError) -> VersionProbe {
-        do {
-            return try Self.makeDecoder().decode(VersionProbe.self, from: data)
-        } catch {
-            throw .corrupt(String(describing: error))
-        }
-    }
-
-    private func decodeEnvelope(from data: Data) throws(StoreError) -> Envelope {
-        do {
-            return try Self.makeDecoder().decode(Envelope.self, from: data)
-        } catch {
-            throw .corrupt(String(describing: error))
-        }
-    }
-
     // MARK: - Writing
-
-    private func encode(_ locations: [Location]) throws(StoreError) -> Data {
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        encoder.dateEncodingStrategy = .iso8601
-        do {
-            return try encoder.encode(Envelope(schemaVersion: Self.schemaVersion, locations: locations))
-        } catch {
-            throw .unwritable(error.localizedDescription)
-        }
-    }
 
     private func ensureParentDirectory() throws(StoreError) {
         let directory = fileURL.deletingLastPathComponent()
@@ -124,33 +84,4 @@ public struct JSONLocationRepository: LocationRepository {
             throw .unwritable(error.localizedDescription)
         }
     }
-
-    // MARK: - Validation and coding
-
-    private static func validate(_ locations: [Location]) throws(StoreError) {
-        guard Set(locations.map(\.id)).count == locations.count else {
-            throw .corrupt("Two locations share the same id.")
-        }
-        guard Set(locations.map(\.fingerprint)).count == locations.count else {
-            throw .corrupt("Two locations share the same display set.")
-        }
-    }
-
-    private static func makeDecoder() -> JSONDecoder {
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        return decoder
-    }
-}
-
-/// The on-disk shape: `{"schemaVersion": 1, "locations": [...]}`.
-private struct Envelope: Codable, Sendable {
-    let schemaVersion: Int
-    let locations: [Location]
-}
-
-/// Reads only the version, so newer files are reported as unsupported
-/// rather than as corrupt.
-private struct VersionProbe: Decodable, Sendable {
-    let schemaVersion: Int
 }

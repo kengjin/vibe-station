@@ -1,35 +1,59 @@
 import SwiftUI
 import VibeCore
 
-/// The Settings window (⌘, from the menu). More settings arrive in Phase 6.
+/// The Settings window (⌘, from the menu).
 struct SettingsView: View {
     let coordinator: AppCoordinator
+    let loginItem: LoginItemModel
 
     var body: some View {
         Form {
-            Section {
+            Section("General") {
+                Toggle("Open at login", isOn: Binding(get: { loginItem.isEnabled }, set: loginItem.setEnabled))
+                if let message = loginItem.message {
+                    Caption(message)
+                }
+            }
+            Section("Layouts") {
                 Toggle("Save layout automatically", isOn: autoSaveBinding)
-                Text(
+                Caption(
                     "Saves each location's layout a couple of seconds after you move, resize, open or close a window. "
                         + "Save Layout Now and restoring on reconnect work either way."
                 )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            } header: {
-                Text("Layouts")
+            }
+            ExcludedAppsSection(coordinator: coordinator)
+            Section("Data") {
+                HStack {
+                    Button("Export Locations…") { DataTransfer.export(coordinator) }
+                    Button("Import Locations…") { DataTransfer.importFile(into: coordinator) }
+                }
+                Caption("Exports every location and its layouts to a JSON file, e.g. to move them to another Mac.")
             }
         }
         .formStyle(.grouped)
-        .frame(width: 420)
+        .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
+        .onAppear { loginItem.refresh() }
     }
 
     private var autoSaveBinding: Binding<Bool> {
-        Binding(
-            get: { coordinator.isAutoSaveEnabled },
-            set: { coordinator.setAutoSaveEnabled($0) }
-        )
+        Binding(get: { coordinator.isAutoSaveEnabled }, set: { coordinator.setAutoSaveEnabled($0) })
+    }
+}
+
+/// Small secondary text under a setting.
+struct Caption: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
+    }
+
+    var body: some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 

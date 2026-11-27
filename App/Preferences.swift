@@ -1,10 +1,13 @@
 import Foundation
+import VibeCore
 
 /// Where preferences are kept. `UserDefaults` in the app; in memory in tests,
 /// so tests never touch the real app's settings.
 protocol PreferenceStorage: AnyObject, Sendable {
     func bool(forKey key: String) -> Bool?
     func set(_ value: Bool, forKey key: String)
+    func strings(forKey key: String) -> [String]?
+    func set(_ value: [String], forKey key: String)
 }
 
 /// `UserDefaults` is documented as thread-safe.
@@ -23,12 +26,21 @@ final class UserDefaultsPreferenceStorage: PreferenceStorage, @unchecked Sendabl
     func set(_ value: Bool, forKey key: String) {
         defaults.set(value, forKey: key)
     }
+
+    func strings(forKey key: String) -> [String]? {
+        defaults.object(forKey: key) as? [String]
+    }
+
+    func set(_ value: [String], forKey key: String) {
+        defaults.set(value, forKey: key)
+    }
 }
 
 /// The app's user settings, with their defaults.
 struct Preferences: Sendable {
     private enum Key {
         static let autoSave = "autoSaveEnabled"
+        static let excludedApps = "excludedBundleIDs"
     }
 
     static let defaultAutoSave = true
@@ -45,5 +57,15 @@ struct Preferences: Sendable {
 
     func setAutoSaveEnabled(_ enabled: Bool) {
         storage.set(enabled, forKey: Key.autoSave)
+    }
+
+    /// Bundle IDs of apps that are never saved, moved or launched. Cleaned on read,
+    /// since the defaults file can be edited by hand.
+    var excludedApps: [String] {
+        LayoutFilter.normalizedExclusions(storage.strings(forKey: Key.excludedApps) ?? [])
+    }
+
+    func setExcludedApps(_ bundleIDs: [String]) {
+        storage.set(LayoutFilter.normalizedExclusions(bundleIDs), forKey: Key.excludedApps)
     }
 }
