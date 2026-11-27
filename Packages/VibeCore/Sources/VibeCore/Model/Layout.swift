@@ -15,6 +15,9 @@ public struct WindowSnapshot: Equatable, Sendable {
     public let subrole: String?
     public let isMinimized: Bool
     public let isFullScreen: Bool
+    /// The window server's ID, when it could be read. Used to tell visible
+    /// windows apart from the same windows listed on other desktops.
+    public let windowID: UInt32?
 
     public init(
         bundleID: String,
@@ -25,7 +28,8 @@ public struct WindowSnapshot: Equatable, Sendable {
         frame: Rect,
         subrole: String?,
         isMinimized: Bool,
-        isFullScreen: Bool
+        isFullScreen: Bool,
+        windowID: UInt32? = nil
     ) {
         self.bundleID = bundleID
         self.appPath = appPath
@@ -36,6 +40,7 @@ public struct WindowSnapshot: Equatable, Sendable {
         self.subrole = subrole
         self.isMinimized = isMinimized
         self.isFullScreen = isFullScreen
+        self.windowID = windowID
     }
 }
 
@@ -53,6 +58,9 @@ public struct WindowRecord: Equatable, Hashable, Codable, Sendable {
     /// Frame as 0…1 fractions of that display's size, used if its resolution changed.
     public let relativeFrame: Rect
     public let isMinimized: Bool
+    /// Desktop number (1 = first) on its display, when Spaces support is on. Nil otherwise,
+    /// and in files saved before Phase 7.
+    public let spaceIndex: Int?
 
     public init(
         bundleID: String,
@@ -63,7 +71,8 @@ public struct WindowRecord: Equatable, Hashable, Codable, Sendable {
         displayKey: String,
         frameInDisplay: Rect,
         relativeFrame: Rect,
-        isMinimized: Bool
+        isMinimized: Bool,
+        spaceIndex: Int? = nil
     ) {
         self.bundleID = bundleID
         self.appPath = appPath
@@ -74,6 +83,23 @@ public struct WindowRecord: Equatable, Hashable, Codable, Sendable {
         self.frameInDisplay = frameInDisplay
         self.relativeFrame = relativeFrame
         self.isMinimized = isMinimized
+        self.spaceIndex = spaceIndex
+    }
+
+    public func withSpaceIndex(_ index: Int?) -> WindowRecord {
+        WindowRecord(
+            bundleID: bundleID, appPath: appPath, appName: appName, title: title, indexInApp: indexInApp,
+            displayKey: displayKey, frameInDisplay: frameInDisplay, relativeFrame: relativeFrame,
+            isMinimized: isMinimized, spaceIndex: index
+        )
+    }
+
+    public func withTitle(_ newTitle: String) -> WindowRecord {
+        WindowRecord(
+            bundleID: bundleID, appPath: appPath, appName: appName, title: newTitle, indexInApp: indexInApp,
+            displayKey: displayKey, frameInDisplay: frameInDisplay, relativeFrame: relativeFrame,
+            isMinimized: isMinimized, spaceIndex: spaceIndex
+        )
     }
 }
 

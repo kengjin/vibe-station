@@ -74,9 +74,7 @@ extension AppCoordinator {
             Self.log.notice("Auto-save discarded: displays changed or a restore started during the read")
             return
         }
-        let layout = LayoutBuilder.build(
-            from: snapshots, displays: tracker.currentDisplays, filter: layoutFilter, capturedAt: now()
-        )
+        let layout = buildLayout(from: snapshots, previous: location.preferredLayout)
         guard let toWrite = AutoSavePolicy.layoutToWrite(layout, replacing: location.layout) else { return }
         let updated = tracker.locations.map { $0.id == location.id ? $0.withLayout(toWrite) : $0 }
         do {

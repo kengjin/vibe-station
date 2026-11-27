@@ -26,6 +26,10 @@ struct RestoreRunner: Sendable {
     let displays: [DisplayInfo]
     let filter: LayoutFilter
     let secondPassDelay: Duration
+    /// Nil when Spaces support is off: desktop numbers are then ignored.
+    let spaces: (any SpacesProviding)?
+    /// False for a desktop catch-up, which only moves windows of running apps.
+    let launchApps: Bool
 
     /// `stillCurrent` is asked before every step that moves or launches anything.
     func run(
@@ -33,10 +37,13 @@ struct RestoreRunner: Sendable {
         stillCurrent: @Sendable () async -> Bool
     ) async -> Result<RestoreReport, RestoreFailure> {
         do throws(WindowReadError) {
+            let spaceSnapshot = spaces?.snapshot()
             var session = try restorer.openSession()
-            var plan = makePlan(layout, session)
+            var plan = makePlan(layout, session, spaceSnapshot)
             var launch = LaunchReport.none
-            let apps = LaunchPlanner.apps(toLaunch: plan.appNotRunning, excluding: filter.excludedBundleIDs)
+            let apps = launchApps
+                ? LaunchPlanner.apps(toLaunch: plan.appNotRunning, excluding: filter.excludedBundleIDs)
+                : []
             if !apps.isEmpty {
                 guard await stillCurrent() else { return .failure(.abandoned) }
                 launch = await launcher.launch(apps)
@@ -44,7 +51,7 @@ struct RestoreRunner: Sendable {
                 guard await stillCurrent() else { return .failure(.abandoned) }
                 if !launch.launched.isEmpty {
                     session = try restorer.openSession()
-                    plan = makePlan(layout, session)
+                    plan = makePlan(layout, session, spaceSnapshot)
                 }
             }
             guard await stillCurrent() else { return .failure(.abandoned) }
@@ -55,13 +62,18 @@ struct RestoreRunner: Sendable {
         }
     }
 
-    private func makePlan(_ layout: Layout, _ session: any WindowRestoreSession) -> RestorePlan {
+    private func makePlan(
+        _ layout: Layout,
+        _ session: any WindowRestoreSession,
+        _ spaces: SpaceSnapshot?
+    ) -> RestorePlan {
         RestorePlanner.plan(
             layout: layout,
             live: session.windows,
             runningBundleIDs: session.runningBundleIDs,
             displays: displays,
-            filter: filter
+            filter: filter,
+            spaces: spaces
         )
     }
 

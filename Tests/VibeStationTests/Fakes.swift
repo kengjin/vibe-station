@@ -218,3 +218,43 @@ final class InMemoryPreferenceStorage: PreferenceStorage {
         lists.withLock { $0[key] = value }
     }
 }
+
+/// Returns a settable Spaces snapshot, or nil to act as if the private API were missing.
+final class FakeSpacesProvider: SpacesProviding {
+    private let state: Mutex<SpaceSnapshot?>
+    private let calls = Mutex(0)
+
+    init(_ snapshot: SpaceSnapshot? = nil) {
+        state = Mutex(snapshot)
+    }
+
+    var callCount: Int {
+        calls.withLock { $0 }
+    }
+
+    func set(_ snapshot: SpaceSnapshot?) {
+        state.withLock { $0 = snapshot }
+    }
+
+    func snapshot() -> SpaceSnapshot? {
+        calls.withLock { $0 += 1 }
+        return state.withLock { $0 }
+    }
+}
+
+enum TestSpaces {
+    /// The office monitor has desktops 101 and 102; the laptop has 1.
+    static func snapshot(officeShowing: UInt64 = 101, offSpace: [OffSpaceWindow] = []) -> SpaceSnapshot {
+        SpaceSnapshot(
+            displays: [
+                DisplaySpaces(displayUUID: TestDisplays.laptop.uuid, spaceIDs: [1], currentSpaceID: 1),
+                DisplaySpaces(
+                    displayUUID: TestDisplays.office.uuid,
+                    spaceIDs: [101, 102],
+                    currentSpaceID: officeShowing
+                ),
+            ],
+            offSpaceWindows: offSpace
+        )
+    }
+}

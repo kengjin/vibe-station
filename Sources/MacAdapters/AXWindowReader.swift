@@ -72,7 +72,8 @@ enum AXWindowReader {
             frame: Rect(x: origin.x, y: origin.y, width: size.width, height: size.height),
             subrole: window.string(kAXSubroleAttribute),
             isMinimized: window.bool(kAXMinimizedAttribute) ?? false,
-            isFullScreen: window.bool(fullScreenAttribute) ?? false
+            isFullScreen: window.bool(fullScreenAttribute) ?? false,
+            windowID: PrivateSpacesAPI.windowID(of: window)
         )
     }
 }

@@ -41,6 +41,7 @@ struct Preferences: Sendable {
     private enum Key {
         static let autoSave = "autoSaveEnabled"
         static let excludedApps = "excludedBundleIDs"
+        static let spaces = "spacesEnabled"
     }
 
     static let defaultAutoSave = true
@@ -63,6 +64,15 @@ struct Preferences: Sendable {
     /// since the defaults file can be edited by hand.
     var excludedApps: [String] {
         LayoutFilter.normalizedExclusions(storage.strings(forKey: Key.excludedApps) ?? [])
+    }
+
+    /// Experimental Spaces support. Off unless the user turns it on.
+    var isSpacesEnabled: Bool {
+        storage.bool(forKey: Key.spaces) ?? false
+    }
+
+    func setSpacesEnabled(_ enabled: Bool) {
+        storage.set(enabled, forKey: Key.spaces)
     }
 
     func setExcludedApps(_ bundleIDs: [String]) {

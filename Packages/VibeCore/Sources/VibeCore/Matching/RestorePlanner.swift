@@ -10,10 +10,15 @@ public enum RestorePlanner {
         live: [WindowSnapshot],
         runningBundleIDs: Set<String>,
         displays: [DisplayInfo],
-        filter: LayoutFilter
+        filter: LayoutFilter,
+        spaces: SpaceSnapshot? = nil
     ) -> RestorePlan {
         // Excluded apps are left alone entirely: not moved, launched, or reported missing.
-        let included = layout.windows.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
+        let candidates = layout.windows.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
+        // Windows saved on a desktop that isn't showing wait, so they can't grab a visible window.
+        let (included, onOtherSpaces) = partition(candidates) {
+            isOnShowingSpace($0, displays: displays, spaces: spaces)
+        }
         let (runningRecords, notRunning) = partition(included) { runningBundleIDs.contains($0.bundleID) }
         // Only standard windows may be moved; keep original indexes so moves point into `live`.
         let movable = live.indices.filter { filter.accepts(live[$0]) }
@@ -32,8 +37,21 @@ public enum RestorePlanner {
             moves: moves,
             alreadyInPlace: alreadyInPlace,
             appNotRunning: notRunning,
-            windowNotFound: result.unmatched
+            windowNotFound: result.unmatched,
+            onOtherSpaces: onOtherSpaces
         )
+    }
+
+    /// True unless Spaces support is on and the record's desktop isn't the one its display shows.
+    private static func isOnShowingSpace(
+        _ record: WindowRecord,
+        displays: [DisplayInfo],
+        spaces: SpaceSnapshot?
+    ) -> Bool {
+        guard let spaces, let saved = record.spaceIndex,
+              let display = displays.first(where: { $0.key == record.displayKey }) ?? displays.first,
+              let showing = spaces.currentIndex(for: display) else { return true }
+        return saved == showing
     }
 
     /// The move needed, or nil if the window is already where (and how) it was saved.

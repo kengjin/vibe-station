@@ -3,55 +3,6 @@ import Observation
 import os
 import VibeCore
 
-enum CoordinatorError: Error, Equatable, LocalizedError {
-    case notReadyToName
-    case invalidName(LocationError)
-    case saveFailed(StoreError)
-    case notReadyToSave
-    case noSavedLayout
-    case accessibilityNeeded
-    case windowReadFailed
-    case locationChanged
-    case duplicateName(String)
-    case locationNotFound
-    case importFailed
-    case importTooLarge
-    case exportFailed
-
-    var errorDescription: String? {
-        switch self {
-        case .notReadyToName:
-            "There is no new location to name right now."
-        case .invalidName(.emptyName):
-            "Please enter a name."
-        case let .invalidName(.nameTooLong(limit)):
-            "The name must be \(limit) characters or fewer."
-        case .saveFailed:
-            "Couldn't save the location. Check disk space and permissions, then try again."
-        case .notReadyToSave:
-            "Name this location before saving its layout."
-        case .noSavedLayout:
-            "There's no saved layout for this location yet. Use Save Layout Now first."
-        case .accessibilityNeeded:
-            "Vibe Station needs Accessibility access to read window positions."
-        case .windowReadFailed:
-            "Couldn't read your windows. Try again in a moment."
-        case .locationChanged:
-            "Displays changed while saving. Try again."
-        case let .duplicateName(name):
-            "There's already a location called “\(name)”. Choose another name."
-        case .locationNotFound:
-            "That location no longer exists."
-        case .importFailed:
-            "That file isn't a Vibe Station export, or it's damaged or from a newer version."
-        case .importTooLarge:
-            "That file is too large to be a Vibe Station export."
-        case .exportFailed:
-            "Couldn't export the locations."
-        }
-    }
-}
-
 @MainActor
 @Observable
 final class AppCoordinator {
@@ -62,12 +13,16 @@ final class AppCoordinator {
     private(set) var isAccessibilityGranted: Bool
     private(set) var isSaving = false
     private(set) var lastSaveSummary: String?
-    private(set) var isRestoring = false
-    private(set) var lastRestoreSummary: String?
+    /// Set only by the coordinator and its extensions.
+    var isRestoring = false
+    /// Set only by the coordinator and its extensions.
+    var lastRestoreSummary: String?
     /// Whether window changes are saved automatically. Remembered across launches.
     private(set) var isAutoSaveEnabled: Bool
     /// Apps the user excluded in Settings, by bundle ID, sorted.
     private(set) var excludedApps: [String]
+    /// Experimental: remember which desktop each window is on. Off by default.
+    private(set) var isSpacesEnabled: Bool
 
     @ObservationIgnored let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
@@ -85,6 +40,13 @@ final class AppCoordinator {
     @ObservationIgnored private var observer: DisplayChangeObserver?
     @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
     @ObservationIgnored private var windowObserver: WindowChangeObserver?
+    @ObservationIgnored private var spaceObserver: SpaceChangeObserver?
+    @ObservationIgnored let spacesProvider: any SpacesProviding
+    @ObservationIgnored let catchUpDelay: Duration
+    /// Windows from the last restore that wait on desktops that weren't showing.
+    @ObservationIgnored var pendingSpaceRestore: PendingSpaceRestore?
+    /// The catch-up started by switching desktop. Exposed for tests.
+    @ObservationIgnored var pendingCatchUp: Task<Void, Never>?
     /// The debounced auto-save, if one is waiting or running. Exposed for tests.
     @ObservationIgnored var pendingAutoSave: Task<Void, Never>?
     /// The restore started by reconnecting to a location. Exposed for tests.
@@ -98,6 +60,8 @@ final class AppCoordinator {
         windowProvider: any WindowProviding = AXWindowProvider(),
         windowRestorer: any WindowRestoring = AXWindowRestorer(),
         appLauncher: any AppLaunching = WorkspaceAppLauncher(),
+        spacesProvider: any SpacesProviding = CGSSpacesProvider(),
+        catchUpDelay: Duration = .milliseconds(300),
         preferences: Preferences = Preferences(),
         secondPassDelay: Duration = .milliseconds(500),
         accessibility: any AccessibilityPermission = SystemAccessibilityPermission(),
@@ -119,6 +83,9 @@ final class AppCoordinator {
         self.accessibility = accessibility
         baseFilter = layoutFilter
         excludedApps = preferences.excludedApps
+        isSpacesEnabled = preferences.isSpacesEnabled
+        self.spacesProvider = spacesProvider
+        self.catchUpDelay = catchUpDelay
         self.now = now
         isAccessibilityGranted = accessibility.isGranted
         self.startObserving = startObserving
@@ -188,6 +155,9 @@ final class AppCoordinator {
             let accessibilityObserver = AccessibilityChangeObserver { [weak self] in self?.refreshAccessibility() }
             accessibilityObserver.start()
             self.accessibilityObserver = accessibilityObserver
+            let spaceObserver = SpaceChangeObserver { [weak self] in self?.activeSpaceChanged() }
+            spaceObserver.start()
+            self.spaceObserver = spaceObserver
             let windowObserver = WindowChangeObserver { [weak self] in self?.windowsChanged() }
             windowObserver.start()
             self.windowObserver = windowObserver
@@ -224,12 +194,7 @@ final class AppCoordinator {
         let snapshots = try await readWindows()
         logSkippedWindows(in: snapshots)
         guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
-        let layout = LayoutBuilder.build(
-            from: snapshots,
-            displays: tracker.currentDisplays,
-            filter: layoutFilter,
-            capturedAt: now()
-        )
+        let layout = buildLayout(from: snapshots, previous: location.preferredLayout)
         let updated = tracker.locations.map { $0.id == location.id ? $0.withPinnedLayout(layout) : $0 }
         try persist(updated)
         send(.locationsUpdated(updated))
@@ -251,20 +216,28 @@ final class AppCoordinator {
         // A save now would capture windows halfway to their targets.
         cancelAutoSave()
         defer { isRestoring = false }
-        let report = try await runRestore(layout: layout, generation: tracker.generation)
+        let generation = tracker.generation
+        let report = try await runRestore(layout: layout, generation: generation)
         guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
+        rememberWindowsOnOtherSpaces(report.plan.onOtherSpaces, location: location.id, generation: generation)
         let summary = report.summary.text
         lastRestoreSummary = summary
         Self.log.notice("Restore finished: \(summary, privacy: .public)")
     }
 
-    private func runRestore(layout: Layout, generation: Int) async throws(CoordinatorError) -> RestoreReport {
+    func runRestore(
+        layout: Layout,
+        generation: Int,
+        launchApps: Bool = true
+    ) async throws(CoordinatorError) -> RestoreReport {
         let runner = RestoreRunner(
             restorer: windowRestorer,
             launcher: appLauncher,
             displays: tracker.currentDisplays,
             filter: layoutFilter,
-            secondPassDelay: secondPassDelay
+            secondPassDelay: secondPassDelay,
+            spaces: isSpacesEnabled ? spacesProvider : nil,
+            launchApps: launchApps
         )
         let stillCurrent: @Sendable () async -> Bool = { [weak self] in
             await MainActor.run { self?.tracker.generation == generation }
@@ -282,19 +255,6 @@ final class AppCoordinator {
         case let .failure(.read(.readFailed(message))):
             Self.log.error("Restore failed: \(message, privacy: .public)")
             throw .windowReadFailed
-        }
-    }
-
-    /// Logs every window that won't be saved and why, so a missing window can be explained
-    /// with `log show --predicate 'subsystem == "dev.vibestation.VibeStation"'`.
-    private func logSkippedWindows(in snapshots: [WindowSnapshot]) {
-        let skipped = snapshots.compactMap { snapshot in
-            layoutFilter.skipReason(for: snapshot).map { (snapshot, $0) }
-        }
-        Self.log.notice("Read \(snapshots.count) windows, skipping \(skipped.count)")
-        for (window, reason) in skipped {
-            let detail = "\(window.appName) \(Int(window.frame.width))x\(Int(window.frame.height)): \(reason)"
-            Self.log.notice("Skipped window \(detail, privacy: .public)")
         }
     }
 
@@ -321,6 +281,19 @@ final class AppCoordinator {
 
     /// Turns auto-save on or off and remembers the choice. Turning it off
     /// cancels a save that's waiting. Restore and Save Layout Now are unaffected.
+    /// Turns Spaces support on or off and remembers the choice. Turning it off
+    /// forgets windows waiting on other desktops.
+    func setSpacesEnabled(_ enabled: Bool) {
+        guard enabled != isSpacesEnabled else { return }
+        preferences.setSpacesEnabled(enabled)
+        isSpacesEnabled = enabled
+        if !enabled {
+            pendingSpaceRestore = nil
+            pendingCatchUp?.cancel()
+        }
+        Self.log.notice("Spaces support \(enabled ? "enabled" : "disabled", privacy: .public)")
+    }
+
     func setAutoSaveEnabled(_ enabled: Bool) {
         guard enabled != isAutoSaveEnabled else { return }
         preferences.setAutoSaveEnabled(enabled)
@@ -342,11 +315,6 @@ final class AppCoordinator {
             Self.log.error("Saving layout failed: \(String(describing: error), privacy: .public)")
             throw .saveFailed(error)
         }
-    }
-
-    private static func summary(for layout: Layout) -> String {
-        let time = layout.capturedAt.formatted(date: .omitted, time: .shortened)
-        return "Saved \(layout.windows.count) windows from \(layout.appCount) apps at \(time)"
     }
 
     func send(_ event: DisplayEvent) {

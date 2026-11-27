@@ -127,9 +127,18 @@ Setup: install with `./scripts/install.sh`, so the app runs from `/Applications`
 - [x] Importing a file that isn't an export (e.g. any other .json) shows an error and changes nothing
 - [x] `locations.json.bak` holds the file from before the import
 
-## Phase 7: Spaces (exp.)
+## Phase 7: Spaces (experimental)
 
-_To be written at the start of this phase._
+Setup: two or more desktops on the monitor (Mission Control ▸ +). Settings ▸ Desktops ▸ turn on "Remember which desktop each window is on". Watch the log (`category == "Spaces"` and `AppCoordinator`).
+
+- [x] With the switch off (the default), nothing changes from Phase 6, and the log never mentions Spaces
+- [x] Put a window on desktop 2, go back to desktop 1, and Save Layout Now. `locations.json` has that window with `"spaceIndex" : 2`, and the windows on desktop 1 have `"spaceIndex" : 1`
+- [x] Auto-save while on desktop 1 no longer drops the desktop-2 window from the layout
+- [x] Mess up windows on both desktops, stay on desktop 1, and restore. Desktop-1 windows go back; the summary says "1 window on other desktops"
+- [x] Switch to desktop 2: within about a second the window there goes back, and the menu shows "This desktop: Restored 1 window"
+- [x] Drag a window from desktop 2 to desktop 1 and restore: it isn't moved back to desktop 2, and nothing else is moved into its place
+- [x] Unplug and replug while windows are waiting: switching desktop afterwards doesn't move them with the old targets
+- [x] Turn the switch off: saves stop recording desktops, and switching desktop does nothing
 
 ## Phase 8: Hardening
 

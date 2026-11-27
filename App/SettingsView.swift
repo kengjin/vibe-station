@@ -21,6 +21,14 @@ struct SettingsView: View {
                         + "Save Layout Now and restoring on reconnect work either way."
                 )
             }
+            Section("Desktops (experimental)") {
+                Toggle("Remember which desktop each window is on", isOn: spacesBinding)
+                Caption(
+                    "Saves windows on other desktops too. A restore puts back the windows on the desktop "
+                        + "you're looking at; the rest go back when you switch to their desktop. macOS doesn't "
+                        + "let apps move windows between desktops, so a window on the wrong desktop is left there."
+                )
+            }
             ExcludedAppsSection(coordinator: coordinator)
             Section("Data") {
                 HStack {
@@ -34,6 +42,10 @@ struct SettingsView: View {
         .frame(width: 460)
         .fixedSize(horizontal: false, vertical: true)
         .onAppear { loginItem.refresh() }
+    }
+
+    private var spacesBinding: Binding<Bool> {
+        Binding(get: { coordinator.isSpacesEnabled }, set: { coordinator.setSpacesEnabled($0) })
     }
 
     private var autoSaveBinding: Binding<Bool> {
