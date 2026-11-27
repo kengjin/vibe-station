@@ -12,9 +12,11 @@ All planned phases are done (see [docs/PLAN.md](docs/PLAN.md)). Desktop (Spaces)
 
 1. Download `VibeStation-<version>.zip` from the [latest release](https://github.com/kengjin/vibe-station/releases/latest) and unzip it.
 2. Move `VibeStation.app` to `/Applications`.
-3. Open it. The app isn't notarized, so the first time macOS blocks it: go to System Settings ▸ Privacy & Security, click **Open Anyway**, and confirm.
+3. Open it. It's signed with a Developer ID certificate and notarized by Apple, so it opens like any other app.
 4. When asked, turn on Vibe Station in System Settings ▸ Privacy & Security ▸ Accessibility. It needs this to read and move windows.
 5. Optional: Settings… (⌘, in the menu) ▸ Open at login.
+
+Release 0.1.0 wasn't notarized: if you have it, macOS asks you to approve it under Privacy & Security ▸ Open Anyway. 0.1.1 and later don't need that.
 
 To update, quit Vibe Station and replace the app with the one from a newer release. Accessibility access carries over.
 
@@ -58,7 +60,8 @@ xcodebuild -scheme VibeStation -destination 'platform=macOS,arch=arm64' build te
 swiftformat --lint .
 swiftlint
 
-# Build the signed release zip without publishing (drop --dry-run to publish a GitHub release)
+# Build, sign, notarize and check the release zip without publishing
+# (drop --dry-run to publish; needs a Developer ID certificate and a notarytool profile, see the script)
 ./scripts/release.sh --dry-run
 ```
 

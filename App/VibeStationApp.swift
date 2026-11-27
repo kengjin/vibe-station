@@ -19,12 +19,21 @@ struct VibeStationApp: App {
         _hotKeys = State(initialValue: hotKeys)
     }
 
+    /// Extra space between the menu-bar icon and the location name. The status item
+    /// ignores SwiftUI spacing and padding, so the gap is part of the title.
+    private static let iconGap = " "
+
     var body: some Scene {
         MenuBarExtra {
             MenuContent(coordinator: coordinator)
         } label: {
-            Label(coordinator.menuStatus.title, systemImage: "rectangle.3.group")
-                .labelStyle(.titleAndIcon)
+            Label {
+                Text(Self.iconGap + coordinator.menuStatus.title)
+            } icon: {
+                Image("MenuBarIcon")
+                    .renderingMode(.template)
+            }
+            .labelStyle(.titleAndIcon)
         }
         .menuBarExtraStyle(.menu)
 
