@@ -56,6 +56,16 @@ swiftlint
 - `scripts/`: bootstrap script and git hooks
 - `docs/`: the plan and the manual test checklist
 
+## Experimental: desktops (Spaces)
+
+Settings ▸ Desktops can remember which desktop each window is on. macOS has no
+public API for this, so Vibe Station uses four private, read-only system calls
+(also used by tools like yabai and AltTab). They are looked up when the app runs:
+if a macOS update removes one, the feature switches itself off. If Apple changed
+one's behaviour without renaming it, results could be wrong, so the feature is off
+by default and logs the macOS version it runs on. It never moves windows between
+desktops (macOS blocks that for normal apps).
+
 ## Privacy
 
 All data stays local. Layouts are stored only in `~/Library/Application Support/VibeStation`. Nothing is sent over the network.

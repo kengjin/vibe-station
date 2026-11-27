@@ -54,7 +54,7 @@ public enum SpaceAwareLayout {
             let index = nextIndex[window.bundleID, default: 0]
             let snapshot = WindowSnapshot(
                 bundleID: window.bundleID, appPath: window.appPath, appName: window.appName, title: "",
-                indexInApp: index, frame: window.frame, subrole: "AXStandardWindow",
+                indexInApp: index, frame: window.frame, subrole: LayoutFilter.standardSubrole,
                 isMinimized: false, isFullScreen: false, windowID: window.windowID
             )
             guard filter.accepts(snapshot),

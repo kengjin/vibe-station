@@ -4,6 +4,16 @@ import Foundation
 public protocol LocationRepository: Sendable {
     func load() throws(StoreError) -> [Location]
     func save(_ locations: [Location]) throws(StoreError)
+    /// Moves a file that failed to load out of the way, so the next save can't
+    /// overwrite it. Returns the new file name, or nil if there was nothing to move.
+    func setAsideUnreadableFile() throws(StoreError) -> String?
+}
+
+public extension LocationRepository {
+    /// Stores with nothing on disk have nothing to set aside.
+    func setAsideUnreadableFile() throws(StoreError) -> String? {
+        nil
+    }
 }
 
 /// Failures when reading or writing the location store.

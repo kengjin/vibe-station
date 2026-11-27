@@ -11,6 +11,23 @@ struct WindowOwningApp {
     let app: NSRunningApplication
 }
 
+/// How an app appears in layouts. One rule, shared by the Accessibility and Spaces paths.
+struct AppIdentity: Equatable {
+    let bundleID: String
+    let path: String
+    let name: String
+
+    /// Nil for apps whose windows are never saved: background-only apps and
+    /// anything without a bundle ID or bundle location.
+    init?(_ app: NSRunningApplication) {
+        guard app.activationPolicy != .prohibited,
+              let bundleID = app.bundleIdentifier, let url = app.bundleURL else { return nil }
+        self.bundleID = bundleID
+        path = url.path
+        name = app.localizedName ?? url.deletingPathExtension().lastPathComponent
+    }
+}
+
 /// Finds the apps that currently own normal windows.
 ///
 /// Starts from the window server's list (any Space) rather than
@@ -32,10 +49,7 @@ enum WindowOwningApps {
             .compactMap { pid in
                 NSRunningApplication(processIdentifier: pid).map { WindowOwningApp(pid: pid, app: $0) }
             }
-            .filter { owner in
-                owner.app.activationPolicy != .prohibited
-                    && owner.app.bundleIdentifier != nil && owner.app.bundleURL != nil
-            }
+            .filter { AppIdentity($0.app) != nil }
     }
 
     private static func ownerPIDs(excluding excludedPID: pid_t) -> Set<pid_t> {

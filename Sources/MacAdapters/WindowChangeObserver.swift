@@ -45,6 +45,20 @@ final class WindowChangeObserver {
         attachToRunningApps()
     }
 
+    /// Stops all observation. Safe to call twice; also runs when the observer is released.
+    func stop() {
+        tokens.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        tokens = []
+        for observer in observers.values {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .defaultMode)
+        }
+        observers = [:]
+    }
+
+    isolated deinit {
+        stop()
+    }
+
     /// Attaches to apps not yet observed. Called at start and again when Accessibility is granted.
     func attachToRunningApps() {
         guard AXIsProcessTrusted() else { return }

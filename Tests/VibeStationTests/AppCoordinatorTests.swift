@@ -99,6 +99,30 @@ struct AppCoordinatorTests {
         #expect(coordinator.menuStatus == .newLocation(displayCount: 1))
     }
 
+    @Test("an unreadable store is moved aside before anything is saved")
+    func unreadableSetAside() throws {
+        let repository = InMemoryLocationRepository(loadError: .corrupt("bad json"))
+        repository.setSetAsideResult(.success("locations.json.unreadable-x"))
+        let (coordinator, _) = makeCoordinator(displays: [TestDisplays.laptop], repository: repository)
+        coordinator.start()
+        #expect(repository.setAsideCount == 1)
+        #expect(coordinator.lastError?.contains("locations.json.unreadable-x") == true)
+        try coordinator.nameCurrentLocation("Home")
+        #expect(repository.saveCount == 1)
+    }
+
+    @Test("if the unreadable store can't be moved aside, nothing is ever saved over it")
+    func unreadableProtected() {
+        let repository = InMemoryLocationRepository(loadError: .corrupt("bad json"))
+        repository.setSetAsideResult(.failure(.unwritable("read-only volume")))
+        let (coordinator, _) = makeCoordinator(displays: [TestDisplays.laptop], repository: repository)
+        coordinator.start()
+        #expect(throws: CoordinatorError.storeUnreadable) {
+            try coordinator.nameCurrentLocation("Home")
+        }
+        #expect(repository.saveCount == 0)
+    }
+
     @Test("a reconfiguration shows detecting, then settles on the new displays")
     func reconfigurationSettles() async throws {
         let office = try savedLocation("Office", displays: [TestDisplays.laptop, TestDisplays.office])

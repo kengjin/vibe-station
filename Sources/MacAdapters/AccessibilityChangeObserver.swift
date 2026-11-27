@@ -38,6 +38,10 @@ final class AccessibilityChangeObserver {
         pending = nil
     }
 
+    isolated deinit {
+        stop()
+    }
+
     private func schedule() {
         pending?.cancel()
         pending = Task { @MainActor [weak self] in

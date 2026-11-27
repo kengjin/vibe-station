@@ -16,8 +16,11 @@ public enum RestorePlanner {
         let mapping = DisplayMapper.map(saved: layout.displays ?? [], to: displays)
         // A display that isn't connected (shouldn't happen for the same location) falls back to the first one.
         let resolve: (WindowRecord) -> DisplayInfo? = { mapping[$0.displayKey] ?? displays.first }
+        // Damaged records (bad frame, no bundle ID) are reported, never sent to Accessibility.
+        let (restorable, damaged) = partition(layout.windows, by: \.isRestorable)
+        var invalid = damaged
         // Excluded apps are left alone entirely: not moved, launched, or reported missing.
-        let candidates = layout.windows.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
+        let candidates = restorable.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
         // Windows saved on a desktop that isn't showing wait, so they can't grab a visible window.
         let (included, onOtherSpaces) = partition(candidates) {
             isOnShowingSpace($0, display: resolve($0), spaces: spaces)
@@ -32,7 +35,12 @@ public enum RestorePlanner {
             let liveIndex = movable[match.liveIndex]
             let display = resolve(match.record)
             if let move = move(for: match.record, live: live[liveIndex], liveIndex: liveIndex, display: display) {
-                moves.append(move)
+                // Last line of defence: whatever the input, only sane frames are moved to.
+                if move.target.isPlausibleFrame {
+                    moves.append(move)
+                } else {
+                    invalid.append(match.record)
+                }
             } else {
                 alreadyInPlace += 1
             }
@@ -42,7 +50,8 @@ public enum RestorePlanner {
             alreadyInPlace: alreadyInPlace,
             appNotRunning: notRunning,
             windowNotFound: result.unmatched,
-            onOtherSpaces: onOtherSpaces
+            onOtherSpaces: onOtherSpaces,
+            invalid: invalid
         )
     }
 

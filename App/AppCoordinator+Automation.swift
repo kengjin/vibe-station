@@ -48,7 +48,7 @@ extension AppCoordinator {
 
     private func autoRestore(launchApps: Bool) async {
         do {
-            try await restoreLayout(launchApps: launchApps)
+            try await restoreLayout(launchApps: launchApps, waitIfBusy: true)
         } catch .locationChanged {
             Self.log.notice("Auto-restore stopped: displays changed again")
         } catch .noSavedLayout {

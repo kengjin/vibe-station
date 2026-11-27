@@ -24,6 +24,18 @@ jobs:
       - name: Install tools
         run: brew install xcodegen swiftlint swiftformat
 
+      # XcodeGen writes the project the build uses, so a silent upgrade could change the
+      # build. Fail instead, and bump this deliberately (matches the local toolchain).
+      - name: Check XcodeGen version
+        env:
+          XCODEGEN_VERSION: "2.49.0"
+        run: |
+          installed="$(xcodegen --version | awk '{print $2}')"
+          if [ "$installed" != "$XCODEGEN_VERSION" ]; then
+            echo "::error::XcodeGen $installed installed, expected $XCODEGEN_VERSION"
+            exit 1
+          fi
+
       - name: Format check
         run: swiftformat --lint .
 

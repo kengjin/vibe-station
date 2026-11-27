@@ -11,7 +11,14 @@ struct CGSSpacesProvider: SpacesProviding {
     private static let normalWindowLayer = 0
     private static let sharedDisplayIdentifier = "Main"
 
+    /// Logged once per launch, so a report of Spaces misbehaving names the macOS it ran on.
+    private static let firstUse: Void = {
+        let version = ProcessInfo.processInfo.operatingSystemVersionString
+        log.notice("Using private Spaces calls on macOS \(version, privacy: .public)")
+    }()
+
     func snapshot() -> SpaceSnapshot? {
+        _ = Self.firstUse
         guard PrivateSpacesAPI.isAvailable, let connection = PrivateSpacesAPI.connection(),
               let raw = PrivateSpacesAPI.managedDisplaySpaces(connection)
         else {
@@ -50,7 +57,7 @@ struct CGSSpacesProvider: SpacesProviding {
         let options: CGWindowListOption = [.optionAll, .excludeDesktopElements]
         guard let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let ownPID = ProcessInfo.processInfo.processIdentifier
-        var apps: [pid_t: NSRunningApplication?] = [:]
+        var identities: [pid_t: AppIdentity?] = [:]
         return info.compactMap { window -> OffSpaceWindow? in
             guard window[kCGWindowLayer as String] as? Int == normalWindowLayer,
                   let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid > 0, pid != ownPID,
@@ -61,13 +68,12 @@ struct CGSSpacesProvider: SpacesProviding {
                   let spaces = PrivateSpacesAPI.spaces(forWindow: number.uint32Value, connection: connection),
                   spaces.count == 1, let space = spaces.first,
                   userSpaces.contains(space), !current.contains(space) else { return nil }
-            let app = apps[pid] ?? NSRunningApplication(processIdentifier: pid)
-            apps[pid] = app
-            guard let app, app.activationPolicy != .prohibited,
-                  let bundleID = app.bundleIdentifier, let url = app.bundleURL else { return nil }
+            let identity = identities[pid] ?? NSRunningApplication(processIdentifier: pid).flatMap(AppIdentity.init)
+            identities[pid] = identity
+            guard let identity else { return nil }
             return OffSpaceWindow(
-                windowID: number.uint32Value, bundleID: bundleID, appPath: url.path,
-                appName: app.localizedName ?? url.deletingPathExtension().lastPathComponent,
+                windowID: number.uint32Value, bundleID: identity.bundleID, appPath: identity.path,
+                appName: identity.name,
                 frame: Rect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: bounds.height),
                 spaceID: space
             )
@@ -92,5 +98,16 @@ final class SpaceChangeObserver {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.onChange() }
         }
+    }
+
+    func stop() {
+        if let token {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+        token = nil
+    }
+
+    isolated deinit {
+        stop()
     }
 }

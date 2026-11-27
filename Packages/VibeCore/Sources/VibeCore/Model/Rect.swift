@@ -22,4 +22,29 @@ public struct Rect: Equatable, Hashable, Codable, Sendable {
         self.width = width
         self.height = height
     }
+
+    /// Largest coordinate or size accepted, in points. Even six 6K displays side by side span
+    /// under 20,000 points; this only rules out damaged or hostile values.
+    public static let maxPlausibleCoordinate = 50000.0
+    /// Largest relative value accepted. Windows can hang off a display's edge,
+    /// so relative frames may leave 0…1, but not by this much.
+    public static let maxPlausibleRelative = 10.0
+
+    /// A window frame that's safe to hand to Accessibility: finite, a positive
+    /// size, and within `maxPlausibleCoordinate`.
+    public var isPlausibleFrame: Bool {
+        isPlausible(limit: Self.maxPlausibleCoordinate)
+    }
+
+    /// The same check for a frame in fractions of a display.
+    public var isPlausibleRelativeFrame: Bool {
+        isPlausible(limit: Self.maxPlausibleRelative)
+    }
+
+    private func isPlausible(limit: Double) -> Bool {
+        let values = [x, y, width, height]
+        return values.allSatisfy(\.isFinite)
+            && width > 0 && height > 0
+            && values.allSatisfy { abs($0) <= limit }
+    }
 }

@@ -176,9 +176,9 @@ final class FakeAppLauncher: AppLaunching {
     private let failing: Set<String>
     private let requests = Mutex<[[AppToLaunch]]>([])
     /// Runs on the main actor during each launch, e.g. to change displays mid-restore.
-    private let onLaunch: (@MainActor @Sendable () -> Void)?
+    private let onLaunch: (@MainActor @Sendable () async -> Void)?
 
-    init(failing: Set<String> = [], onLaunch: (@MainActor @Sendable () -> Void)? = nil) {
+    init(failing: Set<String> = [], onLaunch: (@MainActor @Sendable () async -> Void)? = nil) {
         self.failing = failing
         self.onLaunch = onLaunch
     }

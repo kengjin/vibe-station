@@ -86,6 +86,13 @@ public struct WindowRecord: Equatable, Hashable, Codable, Sendable {
         self.spaceIndex = spaceIndex
     }
 
+    /// False for a record that a damaged or hand-edited file could contain: no
+    /// bundle ID, or a frame that isn't safe to restore. Such records are kept in
+    /// the file but skipped (and reported) by restore.
+    public var isRestorable: Bool {
+        !bundleID.isEmpty && frameInDisplay.isPlausibleFrame && relativeFrame.isPlausibleRelativeFrame
+    }
+
     public func withSpaceIndex(_ index: Int?) -> WindowRecord {
         WindowRecord(
             bundleID: bundleID, appPath: appPath, appName: appName, title: title, indexInApp: indexInApp,

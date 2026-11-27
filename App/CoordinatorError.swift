@@ -15,6 +15,8 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
     case importFailed
     case importTooLarge
     case exportFailed
+    case restoreInProgress
+    case storeUnreadable
 
     var errorDescription: String? {
         switch self {
@@ -46,6 +48,11 @@ enum CoordinatorError: Error, Equatable, LocalizedError {
             "That file is too large to be a Vibe Station export."
         case .exportFailed:
             "Couldn't export the locations."
+        case .storeUnreadable:
+            "The saved locations file couldn't be read or moved aside, so nothing is saved to protect it. "
+                + "Use Show Saved Layouts in Finder to fix or remove it, then relaunch."
+        case .restoreInProgress:
+            "A restore is already running. Try again when it finishes."
         }
     }
 }

@@ -43,13 +43,14 @@ enum AXWindowReader {
     private static func windowEntries(of owner: WindowOwningApp) throws(AXReadFailure) -> [AXWindowEntry] {
         let app = owner.app
         let pid = owner.pid
-        guard let bundleID = app.bundleIdentifier, let bundleURL = app.bundleURL else { return [] }
+        guard let identity = AppIdentity(app) else { return [] }
         let element = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(element, messagingTimeout)
         let windows = try element.elements(kAXWindowsAttribute)
-        let name = app.localizedName ?? bundleURL.deletingPathExtension().lastPathComponent
         return windows.enumerated().compactMap { index, window -> AXWindowEntry? in
-            let info = snapshot(of: window, bundleID: bundleID, appPath: bundleURL.path, appName: name, index: index)
+            let info = snapshot(
+                of: window, bundleID: identity.bundleID, appPath: identity.path, appName: identity.name, index: index
+            )
             return info.map { AXWindowEntry(element: window, pid: pid, snapshot: $0) }
         }
     }

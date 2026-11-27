@@ -51,17 +51,25 @@ final class DisplayChangeObserver {
         onEvent(event)
     }
 
+    isolated deinit {
+        stop()
+    }
+
     private static let callback: CGDisplayReconfigurationCallBack = { _, flags, userInfo in
         guard let userInfo else { return }
         let event: DisplayEvent = flags
             .contains(.beginConfigurationFlag) ? .reconfigurationBegan : .reconfigurationEnded
-        let address = UInt(bitPattern: userInfo)
+        // The callback is only registered while the observer is alive. Retain it here, on the
+        // calling thread, so a hop that's still queued after `stop()` can't reach a freed object.
+        let retained = Unmanaged<DisplayChangeObserver>.fromOpaque(userInfo).retain()
+        let address = UInt(bitPattern: retained.toOpaque())
         let forward: @Sendable () -> Void = {
-            // Only reached on the main thread; the observer is unregistered
-            // in `stop()` before it is released.
             MainActor.assumeIsolated {
                 guard let pointer = UnsafeRawPointer(bitPattern: address) else { return }
-                Unmanaged<DisplayChangeObserver>.fromOpaque(pointer).takeUnretainedValue().deliver(event)
+                let observer = Unmanaged<DisplayChangeObserver>.fromOpaque(pointer).takeRetainedValue()
+                if observer.isRunning {
+                    observer.deliver(event)
+                }
             }
         }
         if Thread.isMainThread {

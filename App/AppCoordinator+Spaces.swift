@@ -54,9 +54,8 @@ extension AppCoordinator {
             pendingSpaceRestore = nil
             return
         }
-        isRestoring = true
-        cancelAutoSave()
-        defer { isRestoring = false }
+        beginRestoring()
+        defer { endRestoring() }
         do {
             let layout = Layout(windows: pending.records, capturedAt: now())
             let report = try await runRestore(layout: layout, generation: pending.generation, launchApps: false)

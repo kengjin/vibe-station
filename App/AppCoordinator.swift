@@ -13,8 +13,9 @@ final class AppCoordinator {
     private(set) var isAccessibilityGranted: Bool
     private(set) var isSaving = false
     private(set) var lastSaveSummary: String?
-    /// Set only by the coordinator and its extensions.
-    var isRestoring = false
+    /// True while a restore or desktop catch-up is moving windows. Only one runs at a
+    /// time: see `beginRestoring()`.
+    private(set) var isRestoring = false
     /// Set only by the coordinator and its extensions.
     var lastRestoreSummary: String?
     /// Whether window changes are saved automatically. Remembered across launches.
@@ -26,11 +27,11 @@ final class AppCoordinator {
 
     @ObservationIgnored let displayProvider: any DisplayProviding
     @ObservationIgnored private let repository: any LocationRepository
-    @ObservationIgnored private let windowProvider: any WindowProviding
-    @ObservationIgnored private let windowRestorer: any WindowRestoring
-    @ObservationIgnored private let appLauncher: any AppLaunching
+    @ObservationIgnored let windowProvider: any WindowProviding
+    @ObservationIgnored let windowRestorer: any WindowRestoring
+    @ObservationIgnored let appLauncher: any AppLaunching
     @ObservationIgnored let preferences: Preferences
-    @ObservationIgnored private let secondPassDelay: Duration
+    @ObservationIgnored let secondPassDelay: Duration
     @ObservationIgnored private let accessibility: any AccessibilityPermission
     /// The filter before the user's exclusions are added.
     @ObservationIgnored private let baseFilter: LayoutFilter
@@ -47,6 +48,11 @@ final class AppCoordinator {
     @ObservationIgnored var pendingSpaceRestore: PendingSpaceRestore?
     /// The catch-up started by switching desktop. Exposed for tests.
     @ObservationIgnored var pendingCatchUp: Task<Void, Never>?
+    /// Restores waiting for the running one to finish.
+    /// True when the store couldn't be read or moved aside: saving is refused so
+    /// the unreadable file is never overwritten.
+    @ObservationIgnored private var isStoreProtected = false
+    @ObservationIgnored private var restoreWaiters: [CheckedContinuation<Void, Never>] = []
     /// The debounced auto-save, if one is waiting or running. Exposed for tests.
     @ObservationIgnored var pendingAutoSave: Task<Void, Never>?
     /// The restore started by reconnecting to a location. Exposed for tests.
@@ -145,7 +151,7 @@ final class AppCoordinator {
             locations = try repository.load()
         } catch {
             Self.log.error("Loading locations failed: \(String(describing: error), privacy: .public)")
-            lastError = "Saved locations couldn't be loaded. Starting with none."
+            protectUnreadableStore()
         }
         tracker = .initial(locations: locations, settleDelay: tracker.settleDelay)
         if startObserving {
@@ -208,76 +214,58 @@ final class AppCoordinator {
 
     /// Puts the current location's saved layout back: launches missing apps (unless
     /// `launchApps` is false), then moves windows. Never changes saved data.
-    func restoreLayout(launchApps: Bool = true) async throws(CoordinatorError) {
+    ///
+    /// Only one restore runs at a time. With `waitIfBusy` (auto-restore) it waits for a
+    /// running one to finish; otherwise it throws `restoreInProgress`.
+    func restoreLayout(launchApps: Bool = true, waitIfBusy: Bool = false) async throws(CoordinatorError) {
+        if waitIfBusy {
+            await waitUntilIdle()
+        }
+        guard !isRestoring else { throw .restoreInProgress }
         guard let location = tracker.currentLocation, let layout = location.preferredLayout else {
             throw .noSavedLayout
         }
         guard isAccessibilityGranted else { throw .accessibilityNeeded }
-        isRestoring = true
-        // A save now would capture windows halfway to their targets.
-        cancelAutoSave()
-        defer { isRestoring = false }
+        beginRestoring()
+        defer { endRestoring() }
         let generation = tracker.generation
         let report = try await runRestore(layout: layout, generation: generation, launchApps: launchApps)
         guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
         rememberWindowsOnOtherSpaces(report.plan.onOtherSpaces, location: location.id, generation: generation)
+        if !report.plan.invalid.isEmpty {
+            Self.log.error("Skipped \(report.plan.invalid.count) damaged window record(s) in the saved layout")
+        }
         let summary = report.summary.text
         lastRestoreSummary = summary
         MemoryRelief.releaseFreePages()
         Self.log.notice("Restore finished: \(summary, privacy: .public)")
     }
 
-    func runRestore(
-        layout: Layout,
-        generation: Int,
-        launchApps: Bool = true
-    ) async throws(CoordinatorError) -> RestoreReport {
-        let runner = RestoreRunner(
-            restorer: windowRestorer,
-            launcher: appLauncher,
-            displays: tracker.currentDisplays,
-            filter: layoutFilter,
-            secondPassDelay: secondPassDelay,
-            spaces: isSpacesEnabled ? spacesProvider : nil,
-            launchApps: launchApps
-        )
-        let stillCurrent: @Sendable () async -> Bool = { [weak self] in
-            await MainActor.run { self?.tracker.generation == generation }
-        }
-        let result = await Task.detached { await runner.run(layout, stillCurrent: stillCurrent) }.value
-        switch result {
-        case let .success(report):
-            return report
-        case .failure(.abandoned):
-            Self.log.notice("Restore abandoned: displays changed")
-            throw .locationChanged
-        case .failure(.read(.accessibilityNotGranted)):
-            isAccessibilityGranted = false
-            throw .accessibilityNeeded
-        case let .failure(.read(.readFailed(message))):
-            Self.log.error("Restore failed: \(message, privacy: .public)")
-            throw .windowReadFailed
-        }
+    /// Called when a read finds Accessibility access was withdrawn.
+    func markAccessibilityLost() {
+        isAccessibilityGranted = false
     }
 
-    func readWindows() async throws(CoordinatorError) -> [WindowSnapshot] {
-        let provider = windowProvider
-        let result = await Task.detached { () -> Result<[WindowSnapshot], WindowReadError> in
-            do throws(WindowReadError) {
-                return try .success(provider.snapshot())
-            } catch {
-                return .failure(error)
-            }
-        }.value
-        switch result {
-        case let .success(snapshots):
-            return snapshots
-        case .failure(.accessibilityNotGranted):
-            isAccessibilityGranted = false
-            throw .accessibilityNeeded
-        case let .failure(.readFailed(message)):
-            Self.log.error("Reading windows failed: \(message, privacy: .public)")
-            throw .windowReadFailed
+    /// Marks a restore as running. Callers must already have checked `isRestoring`
+    /// on the main actor with no suspension in between, so two can never overlap.
+    func beginRestoring() {
+        assert(!isRestoring, "A restore is already running")
+        isRestoring = true
+        // A save now would capture windows halfway to their targets.
+        cancelAutoSave()
+    }
+
+    func endRestoring() {
+        isRestoring = false
+        let waiters = restoreWaiters
+        restoreWaiters = []
+        waiters.forEach { $0.resume() }
+    }
+
+    /// Returns once no restore is running.
+    func waitUntilIdle() async {
+        while isRestoring {
+            await withCheckedContinuation { restoreWaiters.append($0) }
         }
     }
 
@@ -310,7 +298,25 @@ final class AppCoordinator {
         lastError = "Auto-save couldn't write the layout. Check disk space and permissions."
     }
 
+    /// Moves an unreadable store aside before anything can overwrite it. If even that
+    /// fails, saving is refused for the rest of the session.
+    private func protectUnreadableStore() {
+        do {
+            if let name = try repository.setAsideUnreadableFile() {
+                lastError = "Saved locations couldn't be loaded. The file was kept as \(name). Starting with none."
+                Self.log.notice("Unreadable store kept as \(name, privacy: .public)")
+            } else {
+                lastError = "Saved locations couldn't be loaded. Starting with none."
+            }
+        } catch {
+            isStoreProtected = true
+            lastError = CoordinatorError.storeUnreadable.localizedDescription
+            Self.log.error("Couldn't set aside the store: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     func persist(_ locations: [Location]) throws(CoordinatorError) {
+        guard !isStoreProtected else { throw .storeUnreadable }
         do {
             try repository.save(locations)
         } catch {

@@ -10,6 +10,8 @@ final class InMemoryLocationRepository: LocationRepository {
         var loadError: StoreError?
         var saveError: StoreError?
         var saveCount = 0
+        var setAsideResult: Result<String?, StoreError> = .success(nil)
+        var setAsideCount = 0
     }
 
     private let state: Mutex<State>
@@ -25,6 +27,22 @@ final class InMemoryLocationRepository: LocationRepository {
     /// Number of successful saves.
     var saveCount: Int {
         state.withLock { $0.saveCount }
+    }
+
+    var setAsideCount: Int {
+        state.withLock { $0.setAsideCount }
+    }
+
+    func setSetAsideResult(_ result: Result<String?, StoreError>) {
+        state.withLock { $0.setAsideResult = result }
+    }
+
+    func setAsideUnreadableFile() throws(StoreError) -> String? {
+        let result = state.withLock { state -> Result<String?, StoreError> in
+            state.setAsideCount += 1
+            return state.setAsideResult
+        }
+        return try result.get()
     }
 
     func setSaveError(_ error: StoreError?) {

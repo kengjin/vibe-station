@@ -25,19 +25,23 @@ public struct RestorePlan: Equatable, Sendable {
     public let windowNotFound: [WindowRecord]
     /// Saved windows on a desktop that isn't showing. Restored when you switch to it.
     public let onOtherSpaces: [WindowRecord]
+    /// Saved windows skipped because their record is damaged (see `WindowRecord.isRestorable`).
+    public let invalid: [WindowRecord]
 
     public init(
         moves: [WindowMove],
         alreadyInPlace: Int,
         appNotRunning: [WindowRecord],
         windowNotFound: [WindowRecord],
-        onOtherSpaces: [WindowRecord] = []
+        onOtherSpaces: [WindowRecord] = [],
+        invalid: [WindowRecord] = []
     ) {
         self.moves = moves
         self.alreadyInPlace = alreadyInPlace
         self.appNotRunning = appNotRunning
         self.windowNotFound = windowNotFound
         self.onOtherSpaces = onOtherSpaces
+        self.invalid = invalid
     }
 }
 
@@ -60,6 +64,7 @@ public struct RestoreSummary: Equatable, Sendable {
     public let appsLaunched: Int
     public let appsFailedToLaunch: Int
     public let windowsOnOtherSpaces: Int
+    public let windowsSkipped: Int
 
     public init(
         moved: Int,
@@ -69,7 +74,8 @@ public struct RestoreSummary: Equatable, Sendable {
         windowsNotFound: Int,
         appsLaunched: Int = 0,
         appsFailedToLaunch: Int = 0,
-        windowsOnOtherSpaces: Int = 0
+        windowsOnOtherSpaces: Int = 0,
+        windowsSkipped: Int = 0
     ) {
         self.moved = moved
         self.alreadyInPlace = alreadyInPlace
@@ -79,6 +85,7 @@ public struct RestoreSummary: Equatable, Sendable {
         self.appsLaunched = appsLaunched
         self.appsFailedToLaunch = appsFailedToLaunch
         self.windowsOnOtherSpaces = windowsOnOtherSpaces
+        self.windowsSkipped = windowsSkipped
     }
 
     /// Builds a summary from the final plan, the outcome of each move, and any launches.
@@ -94,7 +101,8 @@ public struct RestoreSummary: Equatable, Sendable {
             windowsNotFound: plan.windowNotFound.count,
             appsLaunched: launch.launched.count,
             appsFailedToLaunch: launch.failed.count,
-            windowsOnOtherSpaces: plan.onOtherSpaces.count
+            windowsOnOtherSpaces: plan.onOtherSpaces.count,
+            windowsSkipped: plan.invalid.count
         )
     }
 
@@ -118,6 +126,9 @@ public struct RestoreSummary: Equatable, Sendable {
         }
         if windowsNotFound > 0 {
             parts.append("\(windowsNotFound) \(Self.plural(windowsNotFound, "window")) not found")
+        }
+        if windowsSkipped > 0 {
+            parts.append("\(windowsSkipped) \(Self.plural(windowsSkipped, "window")) skipped (damaged saved position)")
         }
         if windowsOnOtherSpaces > 0 {
             parts.append("\(windowsOnOtherSpaces) \(Self.plural(windowsOnOtherSpaces, "window")) on other desktops")

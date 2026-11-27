@@ -3,7 +3,8 @@ import Foundation
 /// Decides which windows are worth saving.
 public struct LayoutFilter: Equatable, Sendable {
     public static let defaultMinimumSize: Double = 50
-    private static let standardSubrole = "AXStandardWindow"
+    /// The subrole of a normal window. Module-visible so synthetic snapshots use the same spelling.
+    static let standardSubrole = "AXStandardWindow"
 
     public let minimumSize: Double
     public let excludedBundleIDs: Set<String>
@@ -36,6 +37,7 @@ public struct LayoutFilter: Equatable, Sendable {
         case missingBundleID
         case excluded
         case tooSmall
+        case badFrame
 
         public var description: String {
             switch self {
@@ -44,6 +46,7 @@ public struct LayoutFilter: Equatable, Sendable {
             case .missingBundleID: "no bundle ID"
             case .excluded: "excluded app"
             case .tooSmall: "smaller than minimum size"
+            case .badFrame: "unusable frame"
             }
         }
     }
@@ -67,6 +70,9 @@ public struct LayoutFilter: Equatable, Sendable {
         }
         if excludedBundleIDs.contains(snapshot.bundleID) {
             return .excluded
+        }
+        if !snapshot.frame.isPlausibleFrame {
+            return .badFrame
         }
         if snapshot.frame.width < minimumSize || snapshot.frame.height < minimumSize {
             return .tooSmall

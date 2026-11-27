@@ -154,3 +154,10 @@ Watch the log: `/usr/bin/log stream --predicate 'subsystem == "dev.vibestation.V
 - [x] An app that doesn't respond (e.g. one stuck in a long task): a restore doesn't hang. The summary counts its windows as "couldn't be moved", and the log shows "App not responding"
 - [ ] Memory after 24 h of normal use: `footprint $(pgrep -x VibeStation) | grep "phys_footprint:"` is under 30 MB
 - [ ] Idle CPU after 24 h: about 0% in Activity Monitor
+
+## Review fixes (after phase 8)
+
+- [ ] Press ⌃⌥⌘R twice quickly: the second shows "A restore is already running" and windows don't jump twice
+- [ ] Start a restore that launches an app, and unplug and replug the monitor while it runs: one restore finishes, then the reconnect restore runs (the log never shows two "Restore finished" lines at the same moment)
+- [ ] Quit Vibe Station, edit `locations.json` and give one window `"width" : -5`, then relaunch: the location still loads, and a restore says "1 window skipped (damaged saved position)" while the other windows restore
+- [ ] Quit Vibe Station, replace `locations.json` with `not json`, then relaunch: the menu says the file was kept as `locations.json.unreadable-<date>`, and that file still holds `not json` after you name a location

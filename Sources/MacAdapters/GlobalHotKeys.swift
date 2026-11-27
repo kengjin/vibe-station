@@ -46,6 +46,21 @@ final class GlobalHotKeys {
         return true
     }
 
+    /// Unregisters every hot key and the event handler. Safe to call twice; also runs on release.
+    func stop() {
+        registered.forEach { UnregisterEventHotKey($0) }
+        registered = []
+        handlers = [:]
+        if let eventHandler {
+            RemoveEventHandler(eventHandler)
+        }
+        eventHandler = nil
+    }
+
+    isolated deinit {
+        stop()
+    }
+
     private func installHandlerIfNeeded() -> Bool {
         if eventHandler != nil {
             return true
