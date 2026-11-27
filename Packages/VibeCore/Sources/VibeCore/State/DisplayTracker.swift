@@ -24,7 +24,9 @@ public enum DisplayEffect: Equatable, Sendable {
     case unknownLocationDetected(LocationFingerprint)
     /// Displays came back to a saved location that has a layout: restore it.
     /// Not sent for the first settle after launch, so starting the app never moves windows.
-    case restoreRequested(Location)
+    /// `launchApps` is false when it's the same location as before (wake, a display blip),
+    /// so apps you quit there aren't started again.
+    case restoreRequested(Location, launchApps: Bool)
 }
 
 /// Where the current displays resolved to once they settled.
@@ -70,12 +72,22 @@ public struct DisplayTracker: Equatable, Sendable {
     /// (an auto-save read, a restore) is discarded if it finishes in another,
     /// even when the displays end up back where they were.
     public let generation: Int
+    /// The saved location the displays last settled on (nil for an unnamed set).
+    /// Kept while reconfiguring, to tell a return to the same place from an arrival.
+    public let lastLocationID: UUID?
 
-    private init(phase: DisplayPhase, locations: [Location], settleDelay: Duration, generation: Int) {
+    private init(
+        phase: DisplayPhase,
+        locations: [Location],
+        settleDelay: Duration,
+        generation: Int,
+        lastLocationID: UUID? = nil
+    ) {
         self.phase = phase
         self.locations = locations
         self.settleDelay = settleDelay
         self.generation = generation
+        self.lastLocationID = lastLocationID
     }
 
     public static func initial(
@@ -132,15 +144,21 @@ public struct DisplayTracker: Equatable, Sendable {
             return (with(phase: .reconfiguring), [.scheduleSettle(after: settleDelay)])
         }
         let status = Self.resolve(displays, in: locations)
-        let next = with(phase: .stable(status))
+        let next = DisplayTracker(
+            phase: .stable(status), locations: locations, settleDelay: settleDelay, generation: generation,
+            lastLocationID: status.location?.id
+        )
         if case let .stable(previous) = phase, Self.sameLocation(previous, status) {
             // A stray settle with nothing changed: keep the state, no effects.
             return (self, [])
         }
         switch status {
         case let .known(location, _):
-            let reconnected = phase == .reconfiguring && location.preferredLayout != nil
-            return (next, [.locationEntered(location)] + (reconnected ? [.restoreRequested(location)] : []))
+            guard phase == .reconfiguring, location.preferredLayout != nil else {
+                return (next, [.locationEntered(location)])
+            }
+            let arrived = lastLocationID != location.id
+            return (next, [.locationEntered(location), .restoreRequested(location, launchApps: arrived)])
         case let .unknown(fingerprint, _):
             return (next, [.unknownLocationDetected(fingerprint)])
         }
@@ -150,18 +168,21 @@ public struct DisplayTracker: Equatable, Sendable {
     private func relabel(with newLocations: [Location]) -> DisplayTracker {
         guard case let .stable(status) = phase else {
             return DisplayTracker(
-                phase: phase, locations: newLocations, settleDelay: settleDelay, generation: generation
+                phase: phase, locations: newLocations, settleDelay: settleDelay, generation: generation,
+                lastLocationID: lastLocationID
             )
         }
         let updated = Self.resolve(status.displays, in: newLocations)
         return DisplayTracker(
-            phase: .stable(updated), locations: newLocations, settleDelay: settleDelay, generation: generation
+            phase: .stable(updated), locations: newLocations, settleDelay: settleDelay, generation: generation,
+            lastLocationID: updated.location?.id
         )
     }
 
     private func with(phase newPhase: DisplayPhase, generation newGeneration: Int? = nil) -> DisplayTracker {
         DisplayTracker(
-            phase: newPhase, locations: locations, settleDelay: settleDelay, generation: newGeneration ?? generation
+            phase: newPhase, locations: locations, settleDelay: settleDelay, generation: newGeneration ?? generation,
+            lastLocationID: lastLocationID
         )
     }
 

@@ -34,7 +34,7 @@ public enum SpaceAwareLayout {
         let hidden = records(for: offSpace, after: visible, displays: displays, filter: filter, spaces: spaces)
             .map { titled($0, previous: context.previous, displays: displays) }
         let all = (visible + hidden).sorted { ($0.bundleID, $0.indexInApp) < ($1.bundleID, $1.indexInApp) }
-        return Layout(windows: all, capturedAt: capturedAt)
+        return Layout(windows: all, capturedAt: capturedAt, displays: displays)
     }
 
     private static func currentIndex(for record: WindowRecord, displays: [DisplayInfo], spaces: SpaceSnapshot) -> Int? {

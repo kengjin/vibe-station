@@ -31,9 +31,9 @@ extension AppCoordinator {
         pendingAutoSave = nil
     }
 
-    /// Restores after a reconnect. Queued behind any restore still running, which
+    /// Restores after a reconnect or wake. Queued behind any restore still running, which
     /// will itself have been abandoned because the displays changed under it.
-    func scheduleAutoRestore() {
+    func scheduleAutoRestore(launchApps: Bool) {
         guard isAccessibilityGranted else {
             Self.log.notice("Auto-restore skipped: no Accessibility access")
             return
@@ -42,13 +42,13 @@ extension AppCoordinator {
         let previous = pendingAutoRestore
         pendingAutoRestore = Task { [weak self] in
             await previous?.value
-            await self?.autoRestore()
+            await self?.autoRestore(launchApps: launchApps)
         }
     }
 
-    private func autoRestore() async {
+    private func autoRestore(launchApps: Bool) async {
         do {
-            try await restoreLayout()
+            try await restoreLayout(launchApps: launchApps)
         } catch .locationChanged {
             Self.log.notice("Auto-restore stopped: displays changed again")
         } catch .noSavedLayout {
@@ -68,6 +68,8 @@ extension AppCoordinator {
             Self.log.error("Auto-save read failed: \(String(describing: error), privacy: .public)")
             return
         }
+        // Every read is a burst of allocations, whether or not anything is written.
+        defer { MemoryRelief.releaseFreePages() }
         guard isAutoSaveEnabled, ticket.isValid(in: tracker), !isRestoring, let location = tracker.currentLocation,
               AutoSavePolicy.displaysMatch(location, live: displayProvider.currentDisplays())
         else {

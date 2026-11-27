@@ -58,8 +58,17 @@ private struct AutoRig {
         repository.saved.first
     }
 
-    /// Unplug and replug: the displays change, then settle back on Office.
+    /// Unplug and replug: the displays settle on the laptop screen alone, then back on Office.
     func reconnect() async {
+        coordinator.send(.reconfigurationBegan)
+        coordinator.send(.settled([TestDisplays.laptop]))
+        coordinator.send(.reconfigurationBegan)
+        coordinator.send(.settled(Self.displays))
+        await coordinator.pendingAutoRestore?.value
+    }
+
+    /// Sleep and wake (or a display blip): the displays come back to Office without settling elsewhere.
+    func wake() async {
         coordinator.send(.reconfigurationBegan)
         coordinator.send(.settled(Self.displays))
         await coordinator.pendingAutoRestore?.value
@@ -244,6 +253,18 @@ struct AutoRestoreTests {
         #expect(rig.launcher.launched.map { $0.map(\.bundleID) } == [["com.example.mail"]])
         #expect(after.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
         #expect(rig.coordinator.lastRestoreSummary == "Restored 1 window · 1 app launched")
+    }
+
+    @Test("waking at the same location restores windows but doesn't launch quit apps")
+    func wakeDoesNotLaunch() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let mail = TestWindows.window("Inbox", bundleID: "com.example.mail", frame: AutoRig.savedFrame)
+        let away = TestWindows.window("Main", frame: AutoRig.otherFrame)
+        let restorer = FakeWindowRestorer(windows: [away], runningBundleIDs: running)
+        let rig = try AutoRig(layout: [main, mail], restorer: restorer)
+        await rig.wake()
+        #expect(rig.launcher.launched.isEmpty)
+        #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
     }
 
     @Test("a manual restore launches missing apps too")

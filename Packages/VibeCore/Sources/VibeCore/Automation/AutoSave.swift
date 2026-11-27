@@ -42,6 +42,6 @@ public enum AutoSavePolicy {
     /// A last check against the OS, in case a display change hasn't reached
     /// the tracker yet.
     public static func displaysMatch(_ location: Location, live displays: [DisplayInfo]) -> Bool {
-        LocationFingerprint(displays: displays) == location.fingerprint
+        LocationMatcher.match(LocationFingerprint(displays: displays), in: [location]) != nil
     }
 }

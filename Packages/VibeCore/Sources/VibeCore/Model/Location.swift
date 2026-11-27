@@ -135,9 +135,15 @@ public struct Location: Identifiable, Equatable, Hashable, Codable, Sendable {
 
 /// Finds the saved location for the current set of displays.
 public enum LocationMatcher {
-    /// Exact match on the fingerprint. Arrangement-based fuzzy matching for
-    /// identical serial-less panels comes in Phase 8.
+    /// An exact match on the fingerprint, or else the one location whose
+    /// displays match once serial-less panels' UUIDs are ignored. Two or more
+    /// loose matches are ambiguous, so none is picked.
     public static func match(_ fingerprint: LocationFingerprint, in locations: [Location]) -> Location? {
-        locations.first { $0.fingerprint == fingerprint }
+        if let exact = locations.first(where: { $0.fingerprint == fingerprint }) {
+            return exact
+        }
+        let loose = fingerprint.looseKeys
+        let candidates = locations.filter { $0.fingerprint.looseKeys == loose }
+        return candidates.count == 1 ? candidates.first : nil
     }
 }

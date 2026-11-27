@@ -30,7 +30,8 @@ struct DisplayTrackerAutomationTests {
     func restoreOnReconnect() {
         let (reconfiguring, _) = stableOffice().handle(.reconfigurationBegan)
         let (_, effects) = reconfiguring.handle(.settled([Fixtures.builtin, Fixtures.dell]))
-        #expect(effects == [.locationEntered(office), .restoreRequested(office)])
+        // Same location as before the change (a quick replug), so nothing is launched.
+        #expect(effects == [.locationEntered(office), .restoreRequested(office, launchApps: false)])
     }
 
     @Test("a location with no saved layout isn't restored")

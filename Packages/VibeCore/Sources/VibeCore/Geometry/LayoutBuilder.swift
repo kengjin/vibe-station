@@ -91,6 +91,6 @@ public enum LayoutBuilder {
                 guard let display = LayoutGeometry.display(for: snapshot.frame, in: displays) else { return nil }
                 return LayoutGeometry.record(for: snapshot, on: display)
             }
-        return Layout(windows: records, capturedAt: capturedAt)
+        return Layout(windows: records, capturedAt: capturedAt, displays: displays)
     }
 }

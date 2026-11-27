@@ -107,10 +107,14 @@ public struct WindowRecord: Equatable, Hashable, Codable, Sendable {
 public struct Layout: Equatable, Hashable, Codable, Sendable {
     public let windows: [WindowRecord]
     public let capturedAt: Date
+    /// The displays when it was saved, so identical serial-less panels can be told
+    /// apart by arrangement. Nil in files saved before Phase 8.
+    public let displays: [DisplayInfo]?
 
-    public init(windows: [WindowRecord], capturedAt: Date) {
+    public init(windows: [WindowRecord], capturedAt: Date, displays: [DisplayInfo]? = nil) {
         self.windows = windows
         self.capturedAt = capturedAt
+        self.displays = displays
     }
 
     /// Number of distinct apps in the layout.

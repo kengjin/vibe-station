@@ -199,15 +199,16 @@ final class AppCoordinator {
         try persist(updated)
         send(.locationsUpdated(updated))
         lastSaveSummary = Self.summary(for: layout)
+        MemoryRelief.releaseFreePages()
     }
 
     var canRestoreLayout: Bool {
         isAccessibilityGranted && currentPreferredLayout != nil && !isRestoring && !isSaving
     }
 
-    /// Puts the current location's saved layout back: launches missing apps, then moves
-    /// windows. Never changes saved data.
-    func restoreLayout() async throws(CoordinatorError) {
+    /// Puts the current location's saved layout back: launches missing apps (unless
+    /// `launchApps` is false), then moves windows. Never changes saved data.
+    func restoreLayout(launchApps: Bool = true) async throws(CoordinatorError) {
         guard let location = tracker.currentLocation, let layout = location.preferredLayout else {
             throw .noSavedLayout
         }
@@ -217,11 +218,12 @@ final class AppCoordinator {
         cancelAutoSave()
         defer { isRestoring = false }
         let generation = tracker.generation
-        let report = try await runRestore(layout: layout, generation: generation)
+        let report = try await runRestore(layout: layout, generation: generation, launchApps: launchApps)
         guard tracker.currentLocation?.id == location.id else { throw .locationChanged }
         rememberWindowsOnOtherSpaces(report.plan.onOtherSpaces, location: location.id, generation: generation)
         let summary = report.summary.text
         lastRestoreSummary = summary
+        MemoryRelief.releaseFreePages()
         Self.log.notice("Restore finished: \(summary, privacy: .public)")
     }
 
@@ -335,8 +337,8 @@ final class AppCoordinator {
             Self.log.info("Entered location \(location.name, privacy: .private)")
         case let .unknownLocationDetected(fingerprint):
             Self.log.info("Unknown location with \(fingerprint.displayCount) display(s)")
-        case .restoreRequested:
-            scheduleAutoRestore()
+        case let .restoreRequested(_, launchApps):
+            scheduleAutoRestore(launchApps: launchApps)
         }
     }
 

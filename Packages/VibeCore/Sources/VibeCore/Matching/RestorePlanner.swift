@@ -13,11 +13,14 @@ public enum RestorePlanner {
         filter: LayoutFilter,
         spaces: SpaceSnapshot? = nil
     ) -> RestorePlan {
+        let mapping = DisplayMapper.map(saved: layout.displays ?? [], to: displays)
+        // A display that isn't connected (shouldn't happen for the same location) falls back to the first one.
+        let resolve: (WindowRecord) -> DisplayInfo? = { mapping[$0.displayKey] ?? displays.first }
         // Excluded apps are left alone entirely: not moved, launched, or reported missing.
         let candidates = layout.windows.filter { !filter.excludedBundleIDs.contains($0.bundleID) }
         // Windows saved on a desktop that isn't showing wait, so they can't grab a visible window.
         let (included, onOtherSpaces) = partition(candidates) {
-            isOnShowingSpace($0, displays: displays, spaces: spaces)
+            isOnShowingSpace($0, display: resolve($0), spaces: spaces)
         }
         let (runningRecords, notRunning) = partition(included) { runningBundleIDs.contains($0.bundleID) }
         // Only standard windows may be moved; keep original indexes so moves point into `live`.
@@ -27,7 +30,8 @@ public enum RestorePlanner {
         var alreadyInPlace = 0
         for match in result.matches {
             let liveIndex = movable[match.liveIndex]
-            if let move = move(for: match.record, live: live[liveIndex], liveIndex: liveIndex, displays: displays) {
+            let display = resolve(match.record)
+            if let move = move(for: match.record, live: live[liveIndex], liveIndex: liveIndex, display: display) {
                 moves.append(move)
             } else {
                 alreadyInPlace += 1
@@ -45,11 +49,10 @@ public enum RestorePlanner {
     /// True unless Spaces support is on and the record's desktop isn't the one its display shows.
     private static func isOnShowingSpace(
         _ record: WindowRecord,
-        displays: [DisplayInfo],
+        display: DisplayInfo?,
         spaces: SpaceSnapshot?
     ) -> Bool {
-        guard let spaces, let saved = record.spaceIndex,
-              let display = displays.first(where: { $0.key == record.displayKey }) ?? displays.first,
+        guard let spaces, let saved = record.spaceIndex, let display,
               let showing = spaces.currentIndex(for: display) else { return true }
         return saved == showing
     }
@@ -59,16 +62,13 @@ public enum RestorePlanner {
         for record: WindowRecord,
         live: WindowSnapshot,
         liveIndex: Int,
-        displays: [DisplayInfo]
+        display: DisplayInfo?
     ) -> WindowMove? {
         let minimize: Bool? = record.isMinimized == live.isMinimized ? nil : record.isMinimized
         if record.isMinimized, live.isMinimized {
             return nil
         }
-        // A display that isn't connected (shouldn't happen for the same location) falls back to the first one.
-        guard let display = displays.first(where: { $0.key == record.displayKey }) ?? displays.first else {
-            return nil
-        }
+        guard let display else { return nil }
         let target = LayoutGeometry.absoluteFrame(for: record, on: display)
         if minimize == nil, isClose(live.frame, target) {
             return nil

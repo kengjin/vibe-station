@@ -142,4 +142,15 @@ Setup: two or more desktops on the monitor (Mission Control ▸ +). Settings ▸
 
 ## Phase 8: Hardening
 
-_To be written at the start of this phase._
+Watch the log: `/usr/bin/log stream --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact`
+
+- [x] Sleep and wake (Apple menu ▸ Sleep, then wake): no "Auto-saved" while asleep. After waking, the layout is restored and no quit apps are launched
+- [x] Display sleep (wait for the screens to turn off, or `pmset displaysleepnow`): the same as above
+- [x] Close the lid with the monitor, keyboard and mouse connected (clamshell): it's a different location from lid open. Name it, and its own layout is saved and restored
+- [x] Open the lid again: back to the lid-open location, with its layout restored
+- [x] Unplug and replug at the office: quit apps from the layout are still launched (arriving from elsewhere)
+- [x] Dock with daisy-chained monitors: they connect one after another, and once all are connected the right location and layout are restored (an in-between set may briefly show as "New location")
+- [x] Two identical monitors without serial numbers: plug them into different ports (or swap them). The location is still recognised, and each monitor gets the windows saved on that side
+- [x] An app that doesn't respond (e.g. one stuck in a long task): a restore doesn't hang. The summary counts its windows as "couldn't be moved", and the log shows "App not responding"
+- [ ] Memory after 24 h of normal use: `footprint $(pgrep -x VibeStation) | grep "phys_footprint:"` is under 30 MB
+- [ ] Idle CPU after 24 h: about 0% in Activity Monitor

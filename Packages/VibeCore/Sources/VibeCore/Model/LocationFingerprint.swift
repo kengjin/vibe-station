@@ -22,6 +22,13 @@ public struct LocationFingerprint: Hashable, Codable, Sendable {
         displayKeys.count
     }
 
+    /// The keys with each serial-less display's UUID part replaced by a wildcard,
+    /// sorted, duplicates kept. Two identical panels without serial numbers can get
+    /// new UUIDs (another port or dock), but keep these.
+    public var looseKeys: [String] {
+        displayKeys.map(DisplayInfo.looseKey(forKey:)).sorted()
+    }
+
     private enum CodingKeys: String, CodingKey {
         case displayKeys
     }

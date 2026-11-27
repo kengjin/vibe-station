@@ -39,6 +39,18 @@ public struct DisplayInfo: Equatable, Hashable, Codable, Sendable {
         return serialNumber == 0 ? "\(prefix)-u\(uuid)" : "\(prefix)-s\(hex(serialNumber))"
     }
 
+    /// `key`, with the UUID of a serial-less display replaced by a wildcard.
+    public var looseKey: String {
+        Self.looseKey(forKey: key)
+    }
+
+    static let uuidMarker = "-u"
+
+    static func looseKey(forKey key: String) -> String {
+        guard let range = key.range(of: uuidMarker) else { return key }
+        return key[..<range.lowerBound] + uuidMarker + "*"
+    }
+
     private func hex(_ value: UInt32) -> String {
         String(value, radix: 16)
     }

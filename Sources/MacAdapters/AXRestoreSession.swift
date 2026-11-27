@@ -22,6 +22,7 @@ final class AXRestoreSession: WindowRestoreSession, @unchecked Sendable {
     private static let enhancedUI = "AXEnhancedUserInterface"
     /// Largest per-edge difference, in points, still counted as in place.
     private static let tolerance: Double = 2
+    private static let notResponding = MoveOutcome.failed("App not responding")
 
     let windows: [WindowSnapshot]
     let runningBundleIDs: Set<String>
@@ -45,8 +46,15 @@ final class AXRestoreSession: WindowRestoreSession, @unchecked Sendable {
         let valid = moves.indices.filter { windows.indices.contains(moves[$0].liveIndex) }
         for group in Dictionary(grouping: valid, by: { pids[moves[$0].liveIndex] }).sorted(by: { $0.key < $1.key }) {
             let restore = suspendEnhancedUI(of: appElements[group.key])
+            // A hung app would cost a full Accessibility timeout per window, so after
+            // its first timeout the rest of its windows are skipped for this pass.
+            var isHung = false
             for offset in group.value {
-                outcomes[offset] = move(moves[offset])
+                outcomes[offset] = isHung ? Self.notResponding : move(moves[offset])
+                if !isHung, outcomes[offset] == Self.notResponding {
+                    isHung = true
+                    Self.log.notice("App not responding; skipping its other windows this pass")
+                }
             }
             restore()
         }
@@ -68,7 +76,7 @@ final class AXRestoreSession: WindowRestoreSession, @unchecked Sendable {
         }
         if let error = setFrame(move.target, on: window) {
             Self.logFailure(error, snapshot)
-            return .failed("Accessibility error \(error.rawValue)")
+            return error == .cannotComplete ? Self.notResponding : .failed("Accessibility error \(error.rawValue)")
         }
         if move.minimize == true {
             // A minimised window reports its Dock-animation frame, so don't read it back.
