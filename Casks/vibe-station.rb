@@ -1,9 +1,9 @@
 cask "vibe-station" do
   # scripts/release.sh rewrites version and sha256 after each release.
-  version "0.2.0"
-  sha256 "e7092cc47fbf2190abd6713e88706634bceac0780551b8a84572e771147ee770"
+  version "0.3.0"
+  sha256 "d53b400c1c2aa82d3f3d8efa05993451a9a4a6d9908212fb6e9e78934f95494c"
 
-  url "https://github.com/kengjin/vibe-station/releases/download/v#{version}/VibeStation-#{version}.zip"
+  url "https://github.com/kengjin/vibe-station/releases/download/v#{version}/VibeStation-#{version}.dmg"
   name "Vibe Station"
   desc "Remembers and restores window layouts for each set of connected monitors"
   homepage "https://github.com/kengjin/vibe-station"
