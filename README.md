@@ -4,6 +4,10 @@
 
 Vibe Station is a menu bar app for macOS. It recognises which set of monitors is connected (a named location), remembers the window layout for that location, and puts windows back where they were when you reconnect, launching any missing apps along the way.
 
+[![Vibe Station product film](docs/promo/poster.jpg)](docs/promo/vibe-station-film.mp4)
+
+▶ [Watch the 50-second product film](docs/promo/vibe-station-film.mp4) (MP4 with sound). The animated source is [docs/promo/vibe-station-film.html](docs/promo/vibe-station-film.html).
+
 ## Window management
 
 Vibe Station also moves the window you're working in:

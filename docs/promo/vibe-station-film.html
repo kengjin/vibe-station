@@ -1,0 +1,688 @@
+<title>Vibe Station Film</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<style>
+/* Layout: one 1920x1080 stage scaled to fit; #rig shakes, #world is the camera; overlays for type, wipes and flashes. 120 BPM, one beat = 0.5 s. Single dark world from the app icon. */
+:root {
+  --ink: #0a1c1e;
+  --deep: #0f3536;
+  --teal: #1d6a65;
+  --cream: #f4ecdd;
+  --cream-dim: #c9bfac;
+  --coral: #ef6f57;
+  --saffron: #f2b441;
+  --blue: #4e86b8;
+  --mint: #79c3a6;
+  --bezel: #121a1b;
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "Instrument Sans", "Helvetica Neue", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--ink); color: var(--cream); font-family: var(--body); }
+.page { max-width: 1320px; margin: 0 auto; padding-block: 28px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 16px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.brand img { width: 32px; height: 32px; border-radius: 8px; }
+.head h1 { margin: 0; font: 700 22px/1.1 var(--display); letter-spacing: -0.01em; }
+.head p { margin: 0; color: var(--cream-dim); font-size: 13px; }
+.wrap { position: relative; width: 100%; aspect-ratio: 16 / 9; max-width: 100%; border-radius: 14px; overflow: hidden;
+  background: var(--ink); box-shadow: 0 30px 80px rgba(0,0,0,.45), 0 0 0 1px rgba(244,236,221,.08); cursor: pointer; }
+#stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; overflow: hidden;
+  background: radial-gradient(120% 90% at 50% 40%, #12403f 0%, #0c2729 55%, var(--ink) 100%); }
+#rig, #world { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+#world { transform-origin: 0 0; }
+.grain { position: absolute; inset: 0; pointer-events: none; opacity: .07; mix-blend-mode: overlay; z-index: 90;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.vignette { position: absolute; inset: 0; pointer-events: none; z-index: 89; background: radial-gradient(130% 100% at 50% 50%, transparent 60%, rgba(0,0,0,.45)); }
+.glow { position: absolute; width: 1500px; height: 1500px; border-radius: 50%; left: 210px; top: -260px; pointer-events: none;
+  background: radial-gradient(circle, rgba(121,195,166,.2), transparent 60%); }
+
+/* Desk */
+.monitor { position: absolute; }
+.monitor .screen, .laptop .screen { position: absolute; inset: 0; border-radius: 6px; overflow: hidden;
+  box-shadow: 0 0 0 7px var(--bezel), 0 0 0 8px #2a3436, 0 40px 80px rgba(0,0,0,.5); }
+.monitor::before { content: ""; position: absolute; left: 50%; top: 100%; width: 70px; height: 62px; transform: translateX(-50%);
+  background: linear-gradient(90deg, #8f9a98, #c9d0cd 50%, #8a9593); }
+.monitor::after { content: ""; position: absolute; left: 50%; top: calc(100% + 60px); width: 200px; height: 10px; transform: translateX(-50%);
+  border-radius: 3px 3px 6px 6px; background: linear-gradient(#cfd5d2, #8d9896); }
+.laptop { position: absolute; transform-origin: 50% 100%; }
+.laptop::after { content: ""; position: absolute; left: -9%; width: 118%; top: calc(100% + 7px); height: 13px;
+  border-radius: 2px 2px 12px 12px; background: linear-gradient(#e4e8e6, #9aa4a2); box-shadow: 0 20px 40px rgba(0,0,0,.45); }
+.wall { position: absolute; inset: 0; }
+.wall.a { background: radial-gradient(80% 90% at 20% 10%, #2f8c84, transparent 60%), radial-gradient(70% 80% at 90% 100%, #c5684f, transparent 60%), #134746; }
+.wall.b { background: radial-gradient(80% 90% at 80% 0%, #4e86b8, transparent 60%), radial-gradient(70% 80% at 10% 100%, #2f8c84, transparent 60%), #123f47; }
+.wall.l { background: radial-gradient(90% 90% at 30% 0%, #e0a54a, transparent 60%), radial-gradient(80% 90% at 100% 100%, #2f8c84, transparent 60%), #1a4a45; }
+.off { position: absolute; inset: 0; background: #050909; }
+.mbar { position: absolute; left: 0; right: 0; top: 0; height: 14px; background: rgba(244,236,221,.3); backdrop-filter: blur(6px);
+  display: flex; align-items: center; gap: 7px; padding: 0 8px; font: 600 6px/1 var(--body); color: #0a1c1e; }
+.mbar .sp { flex: 1; }
+.mbar .dot { width: 14px; height: 3px; border-radius: 2px; background: rgba(10,28,30,.55); }
+.mbar img { height: 9px; width: auto; display: block; }
+
+/* Windows */
+.win { position: absolute; border-radius: 5px; overflow: hidden; background: var(--cream);
+  box-shadow: 0 8px 22px rgba(0,0,0,.38), 0 0 0 .6px rgba(0,0,0,.45); }
+.tb { position: absolute; left: 0; right: 0; top: 0; height: 10px; display: flex; align-items: center; gap: 2.5px; padding: 0 4px; background: #e7decd; }
+.tb i { width: 4px; height: 4px; border-radius: 50%; flex: none; }
+.tb i:nth-child(1) { background: #ef6f57; } .tb i:nth-child(2) { background: #f2b441; } .tb i:nth-child(3) { background: #79c3a6; }
+.tb b { position: absolute; left: 20px; right: 20px; text-align: center; font: 600 5.5px/10px var(--body); color: #5d5546; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dark .tb { background: #1f2a2c; } .dark .tb b { color: #9fb0ad; }
+.wc { position: absolute; left: 0; right: 0; bottom: 0; top: 10px; overflow: hidden; }
+.k-code .wc, .k-term .wc { background: #152022; padding: 6px 7px; display: flex; flex-direction: column; gap: 3.2px; }
+.ln { display: flex; gap: 2px; height: 3px; flex: none; }
+.ln i { height: 3px; border-radius: 2px; display: block; }
+.k-term .wc { background: #0b1213; }
+.k-browser .wc { background: #fbf7ef; padding: 5px; display: grid; grid-template-rows: 6px 38% 1fr; gap: 4px; }
+.url { border-radius: 3px; background: #e7decd; }
+.hero { border-radius: 3px; background: linear-gradient(120deg, var(--coral), var(--saffron)); }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.cards i { border-radius: 3px; background: #e7decd; }
+.k-chat .wc { background: #fbf7ef; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.bub { height: 9px; border-radius: 5px; flex: none; }
+.bub.l { background: #e2d9c7; align-self: flex-start; } .bub.r { background: var(--blue); align-self: flex-end; }
+.k-docs .wc { background: #fffdf8; padding: 8px 9px; display: flex; flex-direction: column; gap: 3.5px; }
+.k-docs .h { height: 6px; width: 55%; background: #2a3436; border-radius: 2px; margin-bottom: 3px; }
+.k-docs .p { height: 2.6px; background: #d5ccba; border-radius: 2px; flex: none; }
+.k-notes .wc { background: #fbe9a8; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.k-notes .p { height: 2.6px; background: #b9a35a; border-radius: 2px; flex: none; }
+.k-cal .wc { background: #fbf7ef; padding: 5px; display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 1fr; gap: 2px; }
+.k-cal .wc i { background: #ece4d4; border-radius: 2px; }
+.k-music .wc { background: linear-gradient(160deg, #2b2340, #15222a); padding: 8px; display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; }
+.art { height: 100%; aspect-ratio: 1; border-radius: 4px; background: conic-gradient(from 200deg, var(--coral), var(--saffron), var(--mint), var(--blue), var(--coral)); }
+.mtx { display: flex; flex-direction: column; gap: 4px; }
+.mtx i { height: 3px; border-radius: 2px; background: rgba(244,236,221,.55); display: block; }
+.mtx i:last-child { background: linear-gradient(90deg, var(--saffron) 40%, rgba(244,236,221,.2) 40%); }
+
+/* Menu, cursor, snap zone */
+#menu { position: absolute; width: 196px; padding: 4px; border-radius: 7px; background: rgba(246,240,229,.95); backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0,0,0,.4), 0 0 0 .6px rgba(0,0,0,.25); font: 500 7.4px/1 var(--body); color: #1d2526; transform-origin: 85% 0; z-index: 60; }
+#menu .rows { position: relative; }
+#menu .row { position: relative; display: flex; justify-content: space-between; align-items: center; height: 12.5px; padding: 0 6px; border-radius: 4px; }
+#menu .row.dim { color: #8c8574; }
+#menu .row.head { font-weight: 700; }
+#menu .row kbd { font: 500 6.6px var(--mono); color: inherit; opacity: .6; }
+#menu .hl { position: absolute; left: 0; right: 0; height: 12.5px; border-radius: 4px; background: var(--teal); opacity: 0; }
+#menu .sep { height: 1px; background: rgba(0,0,0,.1); margin: 2.5px 6px; }
+#cursor { position: absolute; width: 12px; height: 18px; left: 0; top: 0; z-index: 70; transform-origin: 2px 2px; }
+.ring { position: absolute; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--saffron); z-index: 65; }
+.zone { position: absolute; border-radius: 6px; background: rgba(15,53,54,.55); backdrop-filter: blur(3px); border: 2px solid var(--saffron); z-index: 39;
+  box-shadow: 0 0 40px rgba(242,180,65,.35) inset, 0 0 24px rgba(242,180,65,.3); display: grid; place-items: end end; padding: 8px 12px; font: 800 16px var(--display); color: var(--saffron); }
+
+/* Type and overlays */
+.layer { position: absolute; inset: 0; }
+.cap { position: absolute; left: 110px; top: 60px; display: flex; flex-wrap: wrap; gap: 0 .25em; font: 800 72px/1.05 var(--display);
+  letter-spacing: -0.025em; text-shadow: 0 4px 30px rgba(10,28,30,.7); max-width: 1600px; z-index: 40; }
+.w { display: inline-block; overflow: hidden; padding-bottom: .08em; }
+.w > span { display: inline-block; }
+.em { color: var(--saffron); }
+.scrim { position: absolute; left: 0; right: 0; top: 0; height: 280px; z-index: 39; pointer-events: none;
+  background: linear-gradient(rgba(10,28,30,.82), rgba(10,28,30,0)); }
+.card { position: absolute; inset: 0; display: grid; place-items: center; z-index: 45; overflow: hidden;
+  background: radial-gradient(100% 100% at 50% 40%, #134443, var(--ink) 70%); }
+.stamp { position: absolute; inset: 0; display: grid; place-items: center; z-index: 48; pointer-events: none; }
+.stamp b { font: 800 300px/0.9 var(--display); letter-spacing: -0.05em; text-align: center; display: block; text-shadow: 0 20px 80px rgba(0,0,0,.5); }
+.stamp .two { display: grid; justify-items: center; gap: 0; }
+.stamp .two b { font-size: 230px; }
+.rays { position: absolute; left: 50%; top: 50%; width: 2600px; height: 2600px; margin: -1300px 0 0 -1300px; border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, rgba(242,180,65,.16) 0deg 6deg, transparent 6deg 18deg);
+  -webkit-mask: radial-gradient(circle, #000 8%, transparent 55%); mask: radial-gradient(circle, #000 8%, transparent 55%); }
+.title-stack { position: relative; display: grid; justify-items: center; }
+.title-stack .icon { width: 260px; height: 260px; border-radius: 58px; box-shadow: 0 40px 100px rgba(0,0,0,.55), 0 0 0 2px rgba(244,236,221,.12); }
+.shock { position: absolute; left: 50%; top: 130px; width: 260px; height: 260px; margin-left: -130px; border-radius: 50%; border: 6px solid var(--saffron); }
+.spark { position: absolute; left: 50%; top: 260px; width: 14px; height: 14px; margin: -7px; border-radius: 50%; }
+.meet { font: 600 40px/1 var(--body); color: var(--cream-dim); margin-top: 34px; letter-spacing: .02em; }
+.word { font: 800 190px/1 var(--display); letter-spacing: -0.045em; margin-top: 10px; display: flex; }
+.word span { display: inline-block; }
+.tag { font: 500 46px/1.2 var(--body); color: var(--cream-dim); margin-top: 20px; display: flex; gap: 0 .28em; }
+.end-sub { display: flex; gap: 22px; margin-top: 46px; align-items: center; font: 500 26px var(--mono); color: var(--cream-dim); }
+.end-sub b { color: var(--cream); font-weight: 700; padding: 14px 22px; border-radius: 14px; background: rgba(244,236,221,.08); border: 1px solid rgba(244,236,221,.16); }
+.pill { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px;
+  padding: 20px 34px 20px 24px; border-radius: 999px; background: rgba(244,236,221,.96); color: var(--ink); font: 600 34px/1 var(--body);
+  box-shadow: 0 20px 50px rgba(0,0,0,.4); white-space: nowrap; z-index: 42; }
+.pill .ok { width: 44px; height: 44px; border-radius: 50%; background: var(--teal); display: grid; place-items: center; color: var(--cream); font-size: 26px; }
+.keys { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; z-index: 42;
+  padding: 18px 26px; border-radius: 28px; background: rgba(10,28,30,.78); backdrop-filter: blur(12px); box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.key { min-width: 104px; height: 104px; padding: 0 22px; border-radius: 20px; display: grid; place-items: center; background: linear-gradient(#fbf6ec, #e2d8c4);
+  color: var(--ink); font: 700 50px/1 var(--mono); box-shadow: 0 7px 0 #a99e88, 0 12px 24px rgba(0,0,0,.35); }
+.keys .lbl { font: 800 52px/1 var(--display); color: var(--saffron); margin-left: 14px; min-width: 230px; }
+.locs { position: absolute; left: 0; right: 0; top: 330px; display: flex; justify-content: center; gap: 48px; }
+.loc { width: 500px; padding: 26px; border-radius: 28px; background: rgba(244,236,221,.05); border: 2px solid rgba(244,236,221,.12); display: grid; gap: 22px; }
+.dia { position: relative; height: 250px; border-radius: 16px; background: rgba(10,28,30,.55); }
+.mini { position: absolute; border-radius: 6px; border: 3px solid #2c3a3c; background: #163e3d; overflow: hidden; }
+.tile { position: absolute; border-radius: 4px; }
+.loc .nm { font: 800 50px/1 var(--display); letter-spacing: -0.02em; }
+.loc .meta { display: flex; justify-content: space-between; align-items: center; font: 500 22px var(--mono); color: var(--cream-dim); }
+.loc .rec { color: var(--mint); font-weight: 700; }
+.vals { display: grid; gap: 30px; justify-items: start; }
+.vals .cap { position: static; font-size: 118px; text-shadow: none; align-items: center; }
+.vals img { height: 92px; filter: invert(1); margin-left: 20px; }
+.wipe { position: absolute; inset: 0; z-index: 80; pointer-events: none; }
+.wipe i { position: absolute; top: -10%; height: 120%; width: 150%; left: 0; transform: skewX(-14deg); }
+.flash { position: absolute; inset: 0; background: #fff8ea; z-index: 85; pointer-events: none; mix-blend-mode: screen; }
+#tap { position: absolute; inset: 0; display: grid; place-items: center; z-index: 95; background: rgba(10,28,30,.35); }
+#tap span { display: flex; align-items: center; gap: 22px; padding: 30px 50px 30px 36px; border-radius: 999px; background: var(--cream); color: var(--ink);
+  font: 700 46px/1 var(--display); box-shadow: 0 30px 80px rgba(0,0,0,.5); }
+#tap svg { width: 46px; height: 46px; }
+
+/* Transport */
+.bar { display: grid; grid-template-columns: auto auto auto 1fr; gap: 14px; align-items: center; }
+.btn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--cream); color: var(--ink); display: grid; place-items: center; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--cream); border: 1px solid rgba(244,236,221,.25); }
+.btn:focus-visible, .chap:focus-visible, #scrub:focus-visible { outline: 2px solid var(--saffron); outline-offset: 3px; }
+.btn svg { width: 18px; height: 18px; }
+.time { font: 500 13px var(--mono); color: var(--cream-dim); font-variant-numeric: tabular-nums; min-width: 92px; }
+.track { position: relative; min-width: 0; display: grid; gap: 6px; }
+#scrub { width: 100%; accent-color: var(--saffron); margin: 0; }
+.chaps { display: flex; flex-wrap: wrap; gap: 6px; }
+.chap { border: 1px solid rgba(244,236,221,.18); background: transparent; color: var(--cream-dim); font: 500 12px var(--body); padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.chap.on { background: rgba(242,180,65,.16); border-color: var(--saffron); color: var(--cream); }
+
+body.render .page { padding: 0; max-width: none; display: block; }
+body.render .head, body.render .bar, body.render #tap { display: none; }
+body.render .wrap { width: 1920px; height: 1080px; aspect-ratio: auto; border-radius: 0; box-shadow: none; }
+@media (max-width: 560px) { .chaps { display: none; } .bar { grid-template-columns: auto auto 1fr; } .time { display: none; } }
+</style>
+
+<div class="page">
+  <div class="head">
+    <div class="brand"><img src="icon.png" alt=""><h1>Vibe Station</h1></div>
+    <p>Product film · 0:50 · with voice-over and music</p>
+  </div>
+  <div class="wrap" id="wrap" aria-label="Vibe Station product film">
+    <div id="stage">
+      <div id="rig">
+        <div class="glow" id="glow"></div>
+        <div id="world"></div>
+        <div class="scrim" id="scrim"></div>
+        <div class="layer" id="overlay"></div>
+      </div>
+      <div class="wipe" id="wipe"></div>
+      <div class="flash" id="flash"></div>
+      <div class="vignette"></div>
+      <div class="grain"></div>
+      <div id="tap" hidden><span><svg viewBox="0 0 18 18"><path d="M5 3 L15 9 L5 15 Z" fill="currentColor"/></svg>Play with sound</span></div>
+    </div>
+  </div>
+  <div class="bar">
+    <button class="btn" id="play" aria-label="Play"></button>
+    <button class="btn ghost" id="mute" aria-label="Mute"></button>
+    <span class="time" id="time">0:00 / 0:50</span>
+    <div class="track">
+      <input type="range" id="scrub" min="0" max="50" step="0.01" value="0" aria-label="Film position">
+      <div class="chaps" id="chaps"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const W = 1920, H = 1080, MB = 14, GAP = 3, DUR = 50;
+  const SCR = {
+    A: { x: 150, y: 210, w: 760, h: 428 }, B: { x: 1010, y: 210, w: 760, h: 428 },
+    L: { x: 730, y: 690, w: 460, h: 288 }, Lbig: { x: 460, y: 200, w: 1000, h: 626 },
+  };
+  const PAL = ["#ef6f57", "#f2b441", "#4e86b8", "#79c3a6", "#c9bfac"];
+  const $ = (s, r = document) => r.querySelector(s);
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  let seed = 11;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+  const px = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v + "px"]));
+  const area = (k, fx, fy, fw, fh) => { const s = SCR[k]; const ih = s.h - MB;
+    return { left: s.x + s.w * fx + GAP, top: s.y + MB + ih * fy + GAP, width: s.w * fw - GAP * 2, height: ih * fh - GAP * 2 }; };
+  const chaos = (f, k) => { const s = SCR[k]; const ih = s.h - MB;
+    return { left: s.x + f[0] * s.w, top: s.y + MB + f[1] * ih, width: f[2] * s.w, height: f[3] * ih }; };
+  const box = (s) => ({ left: s.x, top: s.y, width: s.w, height: s.h });
+  const cam = (r) => { const s = Math.min(W / r.w, H / r.h); return { x: (W - r.w * s) / 2 - r.x * s, y: (H - r.h * s) / 2 - r.y * s, scale: s }; };
+
+  const WINS = [
+    { id: "code", title: "vibe-station — Editor", kind: "code", dark: 1, chaos: [.03, .06, .60, .66], rot: -3, home: ["A", 0, 0, 2 / 3, 1] },
+    { id: "browser", title: "Browser", kind: "browser", chaos: [.24, .14, .64, .70], rot: 2.5, home: ["B", 0, 0, .5, 1] },
+    { id: "docs", title: "Roadmap.md — Editor", kind: "docs", chaos: [.36, .03, .50, .58], rot: -1.5, home: ["B", .5, 0, .5, .55] },
+    { id: "term", title: "Terminal", kind: "term", dark: 1, chaos: [.52, .40, .44, .50], rot: 3.5, home: ["A", 2 / 3, 0, 1 / 3, .5] },
+    { id: "chat", title: "Team Chat", kind: "chat", chaos: [.07, .42, .40, .52], rot: -4, home: ["A", 2 / 3, .5, 1 / 3, .5] },
+    { id: "notes", title: "Notes", kind: "notes", chaos: [.63, .10, .32, .44], rot: 4, home: ["L", 0, 0, .5, 1] },
+    { id: "cal", title: "Calendar", kind: "cal", chaos: [.17, .30, .46, .52], rot: -2, home: ["L", .5, 0, .5, 1] },
+    { id: "music", title: "Music", kind: "music", chaos: null, rot: 0, home: ["B", .5, .55, .5, .45] },
+  ];
+  const rep = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join("");
+  function lines(n, colors, maxIndent) {
+    return rep(n, () => {
+      const ind = Math.floor(rnd() * maxIndent) * 6; const k = 1 + Math.floor(rnd() * 3);
+      return `<div class="ln" style="padding-left:${ind}%">${rep(k, () => `<i style="width:${8 + rnd() * 22}%;background:${colors[Math.floor(rnd() * colors.length)]}"></i>`)}</div>`;
+    });
+  }
+  const CONTENT = {
+    code: () => lines(26, PAL, 4),
+    term: () => lines(22, ["#79c3a6", "#c9bfac", "#79c3a6", "#f2b441"], 1),
+    browser: () => `<div class="url"></div><div class="hero"></div><div class="cards"><i></i><i></i><i></i></div>`,
+    chat: () => rep(9, (i) => `<div class="bub ${i % 3 === 1 ? "r" : "l"}" style="width:${35 + rnd() * 40}%"></div>`),
+    docs: () => `<div class="h"></div>` + rep(18, () => `<div class="p" style="width:${60 + rnd() * 40}%"></div>`),
+    notes: () => rep(12, () => `<div class="p" style="width:${40 + rnd() * 55}%"></div>`),
+    cal: () => rep(35, () => { const r = rnd(); return `<i style="${r > .78 ? `background:${PAL[Math.floor(rnd() * 4)]}` : ""}"></i>`; }),
+    music: () => `<div class="art"></div><div class="mtx"><i style="width:70%"></i><i style="width:45%"></i><i style="width:100%"></i></div>`,
+  };
+
+  function screenEl(wall, withIcon) {
+    const s = el("div", "screen");
+    s.append(el("div", "wall " + wall));
+    const bar = el("div", "mbar", `<span class="dot" style="width:6px"></span><span class="dot"></span><span class="dot" style="width:10px"></span><span class="sp"></span>`);
+    const icon = el("img"); icon.src = "menubar.png"; icon.alt = ""; if (withIcon) icon.id = "vicon";
+    bar.append(icon, el("span", "", "Mon 9:02"));
+    s.append(bar);
+    return s;
+  }
+  function buildWorld(world) {
+    const mons = {};
+    for (const [k, wall] of [["A", "a"], ["B", "b"]]) {
+      const m = el("div", "monitor"); Object.assign(m.style, px(box(SCR[k])));
+      const s = screenEl(wall, k === "A"); const off = el("div", "off"); s.append(off);
+      m.append(s); world.append(m); mons[k] = { m, off };
+    }
+    const lap = el("div", "laptop"); lap.append(screenEl("l", false)); world.append(lap);
+    const wins = {};
+    WINS.forEach((w, i) => {
+      const d = el("div", `win k-${w.kind}${w.dark ? " dark" : ""}`, `<div class="tb"><i></i><i></i><i></i><b>${w.title}</b></div><div class="wc">${CONTENT[w.kind]()}</div>`);
+      d.style.zIndex = 10 + i; world.append(d); wins[w.id] = d;
+    });
+    return { mons, lap, wins };
+  }
+  // The menu bar icon sits in a flex row, so its spot is read from layout (world space).
+  function iconSpot() {
+    const wr = $("#world").getBoundingClientRect(), ir = $("#vicon").getBoundingClientRect(), k = wr.width / W;
+    return { x: (ir.left - wr.left) / k, y: (ir.top - wr.top) / k, w: ir.width / k, h: ir.height / k };
+  }
+  function buildMenu(world, icon) {
+    const rows = [
+      ["head", "Home Desk · 3 displays", ""], "sep",
+      ["", "Save Layout Now", "⌃⌥⌘S"], ["", "Restore Layout", "⌃⌥⌘R"],
+      ["dim", "Saved layout: 8 windows, 7 apps · today", ""], "sep",
+      ["", "Locations", "▸"], ["", "Move Window", "▸"], "sep",
+      ["", "Settings…", "⌘,"], ["", "Quit Vibe Station", "⌘Q"],
+    ];
+    const menu = el("div"); menu.id = "menu";
+    const wrap = el("div", "rows"); const hl = el("div", "hl"); wrap.append(hl);
+    rows.forEach((r) => wrap.append(r === "sep" ? el("div", "sep") : el("div", "row " + r[0], `<span>${r[1]}</span><kbd>${r[2]}</kbd>`)));
+    menu.append(wrap);
+    Object.assign(menu.style, { left: icon.x + icon.w - 196 + 30 + "px", top: SCR.A.y + MB + 2 + "px" });
+    world.append(menu);
+    const cursor = el("div", "", `<svg viewBox="0 0 12 18" width="12" height="18"><path d="M1 1 L1 15 L4.6 11.6 L7 17 L9.2 16 L6.9 10.7 L11.6 10.7 Z" fill="#0a1c1e" stroke="#f4ecdd" stroke-width="1.1" stroke-linejoin="round"/></svg>`);
+    cursor.id = "cursor"; world.append(cursor);
+    const ring = el("div", "ring"); Object.assign(ring.style, { left: icon.x + icon.w / 2 - 9 + "px", top: icon.y + icon.h / 2 - 9 + "px" }); world.append(ring);
+    const zone = el("div", "zone"); world.append(zone);
+    const restore = wrap.querySelectorAll(".row")[2];
+    return { menu, hl, cursor, ring, zone, restore };
+  }
+  function caption(parent, text, cls = "cap") {
+    const c = el("div", cls); let inEm = false;
+    text.split(" ").forEach((t) => {
+      if (t.startsWith("*")) inEm = true;
+      const w = el("span", "w"); w.append(el("span", inEm ? "em" : "", t.replace(/\*/g, ""))); c.append(w);
+      if (t.endsWith("*")) inEm = false;
+    });
+    parent.append(c);
+    return c;
+  }
+
+  const world = $("#world"), overlay = $("#overlay");
+  const W$ = buildWorld(world);
+  const M = buildMenu(world, iconSpot());
+  const tl = gsap.timeline({ paused: true });
+  const cues = [];
+  const sfx = (type, t, extra = {}) => cues.push({ type, t, ...extra });
+  const showCap = (c, tIn, tOut) => {
+    const s = c.querySelectorAll(".w > span");
+    gsap.set(s, { yPercent: 115 });
+    tl.to(s, { yPercent: 0, stagger: 0.04, duration: 0.6, ease: "expo.out" }, tIn);
+    if (tOut != null) tl.to(s, { yPercent: -115, stagger: 0.015, duration: 0.3, ease: "power3.in" }, tOut);
+  };
+  const cap = (text, tIn, tOut) => showCap(caption(overlay, text), tIn, tOut);
+  const shake = (t, a = 14, d = 0.32) => tl.to("#rig", { keyframes: [{ x: a, y: -a * .6 }, { x: -a * .8, y: a * .5 }, { x: a * .45, y: -a * .3 }, { x: -a * .2, y: a * .1 }, { x: 0, y: 0 }], duration: d, ease: "none" }, t);
+  const flash = (t, o = 0.85, d = 0.45) => tl.fromTo("#flash", { autoAlpha: o }, { autoAlpha: 0, duration: d, ease: "power2.out", immediateRender: false }, t);
+  const WIPE_COLORS = ["#ef6f57", "#f2b441", "#4e86b8", "#0a1c1e"];
+  const wipeEl = $("#wipe");
+  const wipe = (tSwap) => {
+    const bars = WIPE_COLORS.map((c) => { const b = el("i"); b.style.background = c; wipeEl.append(b); return b; });
+    gsap.set(bars, { xPercent: -130 });
+    const t0 = tSwap - 0.42;
+    tl.to(bars, { xPercent: 130, duration: 0.8, stagger: 0.055, ease: "power3.inOut" }, t0);
+    sfx("whoosh", t0 + 0.05, { len: 0.8 });
+  };
+  gsap.set("#flash", { autoAlpha: 0 });
+  const homeOf = (w) => area(...w.home);
+  window.__vs = { W, H, MB, DUR, SCR, WINS, $, el, px, area, chaos, box, cam, rnd, world, overlay, W$, M, tl, cues, sfx, showCap, cap, caption, shake, flash, wipe, homeOf, iconSpot };
+})();
+</script>
+<script>
+(() => {
+  const { DUR, SCR, WINS, $, el, px, area, chaos, box, cam, W$, M, tl, sfx, showCap, cap, caption, shake, flash, wipe, overlay, homeOf, iconSpot } = window.__vs;
+  const pileW = WINS.filter((w) => w.chaos);
+  const pile = pileW.map((w) => W$.wins[w.id]);
+
+  // Initial state
+  gsap.set("#world", { x: 0, y: 0, scale: 1 });
+  gsap.set(W$.lap, { ...px(box(SCR.Lbig)), autoAlpha: 0, scale: 0.4, y: 160 });
+  gsap.set([W$.mons.A.m, W$.mons.B.m], { y: -800 });
+  WINS.forEach((w) => gsap.set(W$.wins[w.id], { ...(w.chaos ? px(chaos(w.chaos, "Lbig")) : px(homeOf(w))), rotate: w.rot, autoAlpha: 0, scale: 0.6 }));
+  gsap.set([M.menu, M.cursor, M.ring, M.zone], { autoAlpha: 0 });
+  gsap.set("#scrim", { autoAlpha: 0 });
+
+  // ---- 0. Cold open: stamps on the beat (0 – 4)
+  const st1 = el("div", "stamp", `<div class="two"><b>Monday</b><b class="em">morning.</b></div>`); overlay.append(st1);
+  const [mon, mor] = st1.querySelectorAll("b");
+  gsap.set([mon, mor], { scale: 1.8, autoAlpha: 0 });
+  tl.to(mon, { scale: 1, autoAlpha: 1, duration: 0.3, ease: "expo.out" }, 0.5); sfx("thud", 0.5);
+  tl.to(mor, { scale: 1, autoAlpha: 1, duration: 0.3, ease: "expo.out" }, 1.0); sfx("thud", 1.0); shake(1.0, 8);
+  tl.to(st1, { autoAlpha: 0, scale: 0.85, duration: 0.25, ease: "power2.in" }, 1.35);
+  tl.to(W$.lap, { autoAlpha: 1, scale: 1, y: 0, duration: 0.5, ease: "back.out(1.5)" }, 1.45); sfx("whoosh", 1.3, { len: 0.4 }); sfx("thud", 1.7);
+  tl.to("#scrim", { autoAlpha: 1, duration: 0.4 }, 1.5);
+  pile.forEach((d, i) => { const t = 1.75 + i * 0.125; tl.to(d, { autoAlpha: 1, scale: 1, duration: 0.35, ease: "back.out(2.5)" }, t); sfx("pop", t, { i }); });
+  tl.to(pile, { rotate: (i) => -pileW[i].rot * 0.6, duration: 0.5, ease: "sine.inOut", yoyo: true, repeat: 1 }, 2.7);
+  const st2 = el("div", "stamp", `<b style="color:var(--coral);transform:rotate(-6deg)">chaos.</b>`); overlay.append(st2);
+  gsap.set(st2, { autoAlpha: 0, scale: 2.4 });
+  tl.to(st2, { autoAlpha: 1, scale: 1, duration: 0.25, ease: "expo.out" }, 3.25); sfx("impact", 3.25, { size: 0.5 }); shake(3.3, 22, 0.4);
+  tl.to(st2, { autoAlpha: 0, scale: 0.9, duration: 0.25, ease: "power2.in" }, 3.9);
+
+  // ---- 1. Plug in (4 – 8)
+  tl.to(W$.lap, { ...px(box(SCR.L)), duration: 0.9, ease: "expo.inOut" }, 4.0);
+  pileW.forEach((w) => tl.to(W$.wins[w.id], { ...px(chaos(w.chaos, "L")), duration: 0.9, ease: "expo.inOut" }, 4.0));
+  sfx("whoosh", 3.95, { len: 0.5 });
+  tl.to(W$.mons.A.m, { y: 0, duration: 0.38, ease: "power3.in" }, 4.12); sfx("land", 4.5); shake(4.5, 12);
+  tl.to(W$.mons.B.m, { y: 0, duration: 0.38, ease: "power3.in" }, 4.62); sfx("land", 5.0); shake(5.0, 12);
+  tl.fromTo(W$.mons.A.off, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.3 }, 5.0);
+  tl.fromTo(W$.mons.B.off, { autoAlpha: 1 }, { autoAlpha: 0, duration: 0.3 }, 5.25); sfx("blip", 5.0); sfx("blip", 5.25);
+  cap("Then you plug into your *desk.*", 4.25, 5.85);
+  const spot = iconSpot();
+  const menuCam = cam({ x: 330, y: 100, w: 620, h: 349 });
+  tl.to("#world", { ...menuCam, duration: 1.1, ease: "expo.inOut" }, 6.0); sfx("whoosh", 5.95, { len: 1.0 });
+  [7.0, 7.5].forEach((t) => { tl.fromTo(M.ring, { autoAlpha: 1, scale: 0.6 }, { autoAlpha: 0, scale: 3, duration: 0.5, ease: "power2.out", immediateRender: false }, t); sfx("tick", t); });
+  tl.to("#world", { ...cam({ x: spot.x - 12, y: spot.y - 7, w: 36, h: 20 }), duration: 0.53, ease: "expo.in" }, 7.45); sfx("riser", 4.0, { len: 4.0 });
+  flash(7.98, 1, 0.7);
+
+  // ---- 2. Logo reveal (8 – 10)
+  const logo = el("div", "card", `<div class="rays"></div><div class="title-stack"><img class="icon" src="icon.png" alt="Vibe Station app icon"><div class="meet">Meet</div><div class="word"></div></div>`);
+  overlay.append(logo);
+  const lw = logo.querySelector(".word"); "Vibe Station".split("").forEach((ch) => lw.append(el("span", "", ch === " " ? "&nbsp;" : ch)));
+  const lstack = logo.querySelector(".title-stack"), licon = logo.querySelector(".icon");
+  const shocks = [0, 1].map(() => { const s = el("div", "shock"); lstack.prepend(s); return s; });
+  const sparks = Array.from({ length: 34 }, (_, i) => { const s = el("div", "spark"); s.style.background = ["#ef6f57", "#f2b441", "#4e86b8", "#79c3a6", "#f4ecdd"][i % 5]; lstack.append(s); return s; });
+  gsap.set(logo, { autoAlpha: 0 }); gsap.set(licon, { scale: 2.6, rotate: -20 }); gsap.set(shocks, { autoAlpha: 0 });
+  gsap.set(sparks, { autoAlpha: 0 }); gsap.set(lw.children, { yPercent: 110, autoAlpha: 0 }); gsap.set(logo.querySelector(".meet"), { autoAlpha: 0, y: 20 });
+  tl.set(logo, { autoAlpha: 1 }, 8.0);
+  tl.set("#world", { x: 0, y: 0, scale: 1 }, 8.0);
+  tl.to(licon, { scale: 1, rotate: 0, duration: 0.9, ease: "elastic.out(1, 0.55)" }, 8.0); sfx("impact", 8.0, { size: 1 }); shake(8.02, 26, 0.5);
+  shocks.forEach((s, i) => tl.fromTo(s, { autoAlpha: 1, scale: 0.9 }, { autoAlpha: 0, scale: 4 + i * 2, duration: 0.9 + i * .3, ease: "expo.out" }, 8.02 + i * 0.12));
+  sparks.forEach((s, i) => {
+    const a = (i / sparks.length) * Math.PI * 2 + i * 0.37, r = 360 + (i % 7) * 70;
+    tl.fromTo(s, { autoAlpha: 1, x: 0, y: 0, scale: 1.4 }, { autoAlpha: 0, x: Math.cos(a) * r, y: Math.sin(a) * r, scale: 0.3, duration: 1.1, ease: "expo.out" }, 8.03);
+  });
+  tl.fromTo(logo.querySelector(".rays"), { rotate: 0, scale: 0.6 }, { rotate: 40, scale: 1, duration: 2.2, ease: "power2.out" }, 8.0);
+  tl.to(logo.querySelector(".meet"), { autoAlpha: 1, y: 0, duration: 0.4, ease: "expo.out" }, 8.15);
+  tl.to(lw.children, { yPercent: 0, autoAlpha: 1, stagger: 0.03, duration: 0.5, ease: "expo.out" }, 8.4);
+  tl.to(licon, { scale: 1.06, duration: 0.12, yoyo: true, repeat: 1 }, 9.0);
+  wipe(10.0);
+  tl.set(logo, { autoAlpha: 0 }, 10.0);
+
+  window.__s1 = { pileW, pile, spot, menuCam };
+})();
+</script>
+<script>
+(() => {
+  const { SCR, WINS, $, el, px, area, cam, W$, M, tl, sfx, showCap, cap, caption, shake, flash, wipe, overlay, homeOf } = window.__vs;
+  const { pileW, spot, menuCam } = window.__s1;
+
+  // ---- 3. Restore (10 – 18)
+  cap("It knows *which desk* you're at.", 10.15, 11.85);
+  tl.to("#world", { ...menuCam, duration: 0.5, ease: "expo.out" }, 10.1); sfx("whoosh", 10.05, { len: 0.4 });
+  tl.set(M.cursor, { x: spot.x - 60, y: spot.y + 70, scale: 1 }, 10.1);
+  tl.to(M.cursor, { autoAlpha: 1, duration: 0.15 }, 10.2);
+  tl.to(M.cursor, { x: spot.x + spot.w / 2, y: spot.y + spot.h / 2, duration: 0.4, ease: "power3.inOut" }, 10.25);
+  tl.to(M.cursor, { scale: 0.8, duration: 0.07, yoyo: true, repeat: 1 }, 10.7); sfx("click", 10.72);
+  tl.fromTo(M.menu, { autoAlpha: 0, scaleY: 0.9, y: -4 }, { autoAlpha: 1, scaleY: 1, y: 0, duration: 0.18, ease: "power2.out" }, 10.75);
+  tl.set(M.hl, { top: M.restore.offsetTop }, 10.7);
+  const rr = { x: parseFloat(M.menu.style.left) + 60, y: parseFloat(M.menu.style.top) + 4 + M.restore.offsetTop + 5 };
+  tl.to(M.cursor, { x: rr.x, y: rr.y, duration: 0.35, ease: "power3.inOut" }, 10.95);
+  tl.to(M.hl, { opacity: 1, duration: 0.06 }, 11.25); tl.to(M.restore, { color: "#f4ecdd", duration: 0.06 }, 11.25);
+  tl.to(M.cursor, { scale: 0.8, duration: 0.07, yoyo: true, repeat: 1 }, 11.45); sfx("click", 11.47);
+  tl.to(M.hl, { opacity: 0.4, duration: 0.05, yoyo: true, repeat: 1 }, 11.47);
+  tl.to([M.menu, M.cursor], { autoAlpha: 0, duration: 0.15 }, 11.6);
+  tl.to("#world", { x: 0, y: 0, scale: 1, duration: 0.5, ease: "expo.inOut" }, 11.55); sfx("whoosh", 11.5, { len: 0.5 });
+  cap("Every window, right back where it *was.*", 12.1, 14.75);
+  pileW.forEach((w, i) => {
+    const d = W$.wins[w.id], t = 12.0 + i * 0.25;
+    tl.to(d, { ...px(homeOf(w)), rotate: 0, duration: 0.6, ease: "expo.inOut" }, t);
+    tl.fromTo(d, { filter: "blur(0px)" }, { filter: "blur(3px)", duration: 0.25, yoyo: true, repeat: 1, ease: "sine.inOut" }, t + 0.05);
+    sfx("zip", t, { i }); sfx("tick", t + 0.5);
+  });
+  tl.to("#world", { scale: 1.02, x: -19, y: -11, duration: 0.25, yoyo: true, repeat: 1, ease: "power2.out" }, 14.0);
+  cap("Missing apps? *Launched.*", 15.0, 17.6);
+  const ma = homeOf(WINS.find((w) => w.id === "music"));
+  const mring = el("div", "ring"); Object.assign(mring.style, { left: ma.left + ma.width / 2 - 9 + "px", top: ma.top + ma.height / 2 - 9 + "px" }); $("#world").append(mring);
+  gsap.set(mring, { autoAlpha: 0 });
+  tl.to(W$.wins.music, { autoAlpha: 1, scale: 1, duration: 0.6, ease: "back.out(2.6)" }, 16.0); sfx("pop", 16.0, { i: 9 }); sfx("impact", 16.0, { size: 0.35 });
+  tl.fromTo(mring, { autoAlpha: 1, scale: 1 }, { autoAlpha: 0, scale: 14, duration: 0.8, ease: "expo.out", immediateRender: false }, 16.0);
+  shake(16.0, 10);
+  const pill = el("div", "pill", `<span class="ok">✓</span>Restored 8 windows · launched Music`); overlay.append(pill);
+  gsap.set(pill, { autoAlpha: 0, y: 40 });
+  tl.to(pill, { autoAlpha: 1, y: 0, duration: 0.45, ease: "back.out(1.8)" }, 16.5); sfx("ding", 16.5);
+  tl.to(pill, { autoAlpha: 0, y: 20, duration: 0.25, ease: "power2.in" }, 17.45);
+  wipe(18.0);
+
+  // ---- 4. Locations (18 – 24)
+  const lcard = el("div", "card"); overlay.append(lcard);
+  const head = caption(lcard, "Every setup is a *location.*"); head.style.top = "150px";
+  const locs = el("div", "locs"); lcard.append(locs);
+  const T = ["#ef6f57", "#f2b441", "#4e86b8", "#79c3a6"];
+  const LOCS = [
+    { nm: "Home Desk", meta: "3 displays", minis: [[40, 30, 180, 104], [228, 30, 180, 104], [154, 156, 140, 82]],
+      tiles: [[0, 0, 0, .66, 1, 0], [0, .66, 0, .34, .5, 1], [0, .66, .5, .34, .5, 3], [1, 0, 0, .5, 1, 2], [1, .5, 0, .5, .55, 0], [1, .5, .55, .5, .45, 1], [2, 0, 0, .5, 1, 1], [2, .5, 0, .5, 1, 3]] },
+    { nm: "Café", meta: "Built-in only", minis: [[94, 40, 260, 162]], tiles: [[0, 0, 0, .5, 1, 0], [0, .5, 0, .5, 1, 2]] },
+    { nm: "Office", meta: "2 displays", minis: [[30, 30, 388, 130], [164, 172, 120, 66]],
+      tiles: [[0, 0, 0, .333, 1, 2], [0, .333, 0, .334, 1, 0], [0, .667, 0, .333, 1, 3], [1, 0, 0, 1, 1, 1]] },
+  ];
+  const cards = LOCS.map((L) => {
+    const c = el("div", "loc"); const dia = el("div", "dia"); c.append(dia);
+    const minis = L.minis.map((m) => { const d = el("div", "mini"); Object.assign(d.style, px({ left: m[0], top: m[1], width: m[2], height: m[3] })); dia.append(d); return d; });
+    const tiles = L.tiles.map(([mi, fx, fy, fw, fh, ci]) => {
+      const t = el("div", "tile");
+      Object.assign(t.style, { left: `calc(${fx * 100}% + 2px)`, top: `calc(${fy * 100}% + 2px)`, width: `calc(${fw * 100}% - 4px)`, height: `calc(${fh * 100}% - 4px)`, background: T[ci] });
+      minis[mi].append(t); return t;
+    });
+    c.append(el("div", "nm", L.nm));
+    const meta = el("div", "meta", `<span>${L.meta}</span><span class="rec">● Recognised</span>`); c.append(meta);
+    locs.append(c); return { c, tiles, rec: meta.querySelector(".rec") };
+  });
+  gsap.set(lcard, { autoAlpha: 0 });
+  gsap.set(cards.map((x) => x.c), { y: 140, autoAlpha: 0, rotate: (i) => (i - 1) * 4 });
+  cards.forEach((x) => { gsap.set(x.tiles, { scale: 0.2, autoAlpha: 0 }); gsap.set(x.rec, { autoAlpha: 0 }); });
+  tl.set(lcard, { autoAlpha: 1 }, 18.0);
+  tl.to(cards.map((x) => x.c), { y: 0, autoAlpha: 1, rotate: 0, duration: 0.5, stagger: 0.08, ease: "back.out(1.6)" }, 18.0);
+  cards.forEach((x, i) => {
+    const t0 = 18.5 + i;
+    tl.to(x.c, { borderColor: "rgba(242,180,65,.95)", backgroundColor: "rgba(242,180,65,.1)", scale: 1.07, duration: 0.25, ease: "back.out(3)" }, t0);
+    tl.to(x.tiles, { scale: 1, autoAlpha: 1, duration: 0.4, stagger: 0.04, ease: "back.out(2.4)" }, t0 + 0.05);
+    tl.to(x.rec, { autoAlpha: 1, duration: 0.2 }, t0 + 0.25);
+    sfx("thud", t0); sfx("arp", t0 + 0.05, { i });
+    tl.to(x.c, { borderColor: "rgba(244,236,221,.2)", backgroundColor: "rgba(244,236,221,.06)", scale: 1, duration: 0.3 }, t0 + 0.8);
+  });
+  showCap(head, 21.0, 23.4);
+  tl.to(cards.map((x) => x.c), { scale: 1.04, borderColor: "rgba(121,195,166,.8)", duration: 0.25, stagger: 0.06, yoyo: true, repeat: 1 }, 22.0);
+  wipe(24.0);
+  tl.set(lcard, { autoAlpha: 0 }, 24.0);
+})();
+</script>
+<script>
+(() => {
+  const { MB, SCR, $, el, px, area, cam, W$, M, tl, sfx, showCap, cap, caption, shake, flash, wipe, overlay, cues, DUR } = window.__vs;
+
+  // ---- 5. Shortcuts (24 – 30.6)
+  const camA = cam({ x: SCR.A.x - 125, y: 90, w: 1010, h: 568 });
+  tl.set("#world", camA, 24.0);
+  cap("Snap any window from the *keyboard.*", 24.3, 30.3);
+  const code = W$.wins.code;
+  const PRESSES = [
+    { t: 25.0, keys: ["⌃", "⌥", "←"], label: "Left ½", to: area("A", 0, 0, .5, 1) },
+    { t: 26.0, keys: ["⌃", "⌥", "←"], label: "⅔", to: area("A", 0, 0, 2 / 3, 1) },
+    { t: 27.0, keys: ["⌃", "⌥", "←"], label: "⅓", to: area("A", 0, 0, 1 / 3, 1) },
+    { t: 28.0, keys: ["⌃", "⌥", "↩"], label: "Maximize", to: area("A", 0, 0, 1, 1) },
+    { t: 29.0, keys: ["⌃", "⌥", "⌫"], label: "Restore", to: area("A", 0, 0, 1 / 3, 1) },
+  ];
+  tl.set(code, { zIndex: 40 }, 24.5);
+  PRESSES.forEach((p, i) => {
+    const k = el("div", "keys", p.keys.map((x) => `<span class="key">${x}</span>`).join("") + `<span class="lbl">${p.label}</span>`);
+    overlay.append(k); gsap.set(k, { autoAlpha: 0, y: 30 });
+    const caps = k.querySelectorAll(".key");
+    tl.to(k, { autoAlpha: 1, y: 0, duration: i === 0 ? 0.3 : 0.01 }, p.t - (i === 0 ? 0.3 : 0.02));
+    tl.to(caps, { y: 7, boxShadow: "0 0 0 #a99e88, 0 4px 10px rgba(0,0,0,.35)", duration: 0.06, stagger: 0.04, yoyo: true, repeat: 1 }, p.t - 0.1);
+    tl.fromTo(k.querySelector(".lbl"), { scale: 0.5, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.3, ease: "back.out(3)" }, p.t);
+    tl.to(code, { ...px(p.to), duration: 0.4, ease: "expo.out" }, p.t);
+    tl.to("#world", { scale: camA.scale * 1.025, x: camA.x - 24, y: camA.y - 12, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }, p.t);
+    sfx("key", p.t - 0.1); sfx("zip", p.t, { i: i + 2, len: 0.25 });
+    const end = i < PRESSES.length - 1 ? PRESSES[i + 1].t - 0.12 : 30.3;
+    tl.to(k, { autoAlpha: 0, duration: i < PRESSES.length - 1 ? 0.01 : 0.25 }, end);
+  });
+
+  // ---- 6. Snap areas (30.6 – 36.8)
+  const camB = cam({ x: SCR.B.x - 125, y: 90, w: 1010, h: 568 });
+  tl.to("#world", { ...camB, duration: 0.8, ease: "expo.inOut" }, 30.55); sfx("whoosh", 30.5, { len: 0.8 });
+  cap("Or drag it to an edge and *let go.*", 31.1, 36.4);
+  const B = SCR.B;
+  const zone = M.zone; zone.textContent = "";
+  const labels = ["Left Half", "Top Left", "Bottom Right"].map((t) => { const s = el("span", "", t); s.style.gridArea = "1 / 1"; zone.append(s); return s; });
+  gsap.set(labels, { autoAlpha: 0 });
+  function dragSnap(win, from, path, snapTo, times, zoneSteps, GRAB) {
+    const grab = { x: from.left + from.width * GRAB, y: from.top + 5 };
+    tl.set(win, { zIndex: 45 }, times.show);
+    tl.set(M.cursor, { x: grab.x + 60, y: grab.y + 80, scale: 1 }, times.show);
+    tl.to(M.cursor, { autoAlpha: 1, duration: 0.15 }, times.show);
+    tl.to(M.cursor, { x: grab.x, y: grab.y, duration: 0.35, ease: "power3.inOut" }, times.show + 0.05);
+    tl.to(M.cursor, { scale: 0.85, duration: 0.08 }, times.grab); sfx("click", times.grab);
+    path.forEach(([pt, t, d]) => {
+      tl.to(M.cursor, { x: pt.x, y: pt.y, duration: d, ease: "power2.inOut" }, t);
+      tl.to(win, { left: pt.x - from.width * GRAB, top: pt.y - 5, duration: d, ease: "power2.inOut" }, t);
+    });
+    zoneSteps.forEach(([rect, label, t], i) => {
+      if (i === 0) { tl.set(zone, px(rect), t); tl.fromTo(zone, { autoAlpha: 0, scale: 0.92 }, { autoAlpha: 1, scale: 1, duration: 0.2, ease: "power2.out", immediateRender: false }, t); }
+      else tl.to(zone, { ...px(rect), duration: 0.3, ease: "expo.out" }, t);
+      labels.forEach((l) => tl.to(l, { autoAlpha: l === labels[label] ? 1 : 0, duration: 0.12 }, t));
+      sfx("tick", t);
+    });
+    tl.to(M.cursor, { scale: 1, duration: 0.08 }, times.drop);
+    tl.to(win, { ...px(snapTo), duration: 0.4, ease: "back.out(1.6)" }, times.drop);
+    tl.to(zone, { autoAlpha: 0, duration: 0.25 }, times.drop + 0.1);
+    sfx("snap", times.drop); shake(times.drop, 9, 0.25);
+    tl.to(M.cursor, { autoAlpha: 0, duration: 0.3 }, times.drop + 0.6);
+  }
+  const mHome = area("B", .5, .55, .5, .45);
+  dragSnap(W$.wins.music, mHome, [[{ x: B.x + 6, y: B.y + 200 }, 32.0, 0.75], [{ x: B.x + 6, y: B.y + MB + 4 }, 32.85, 0.5]],
+    area("B", 0, 0, .5, .5), { show: 31.25, grab: 31.75, drop: 33.5 }, [[area("B", 0, 0, .5, 1), 0, 32.7], [area("B", 0, 0, .5, .5), 1, 33.3]], 0.16);
+  const dHome = area("B", .5, 0, .5, .55);
+  dragSnap(W$.wins.docs, dHome, [[{ x: B.x + B.w - 4, y: B.y + B.h - 6 }, 34.6, 0.8]],
+    area("B", .5, .5, .5, .5), { show: 33.95, grab: 34.45, drop: 35.5 }, [[area("B", .5, .5, .5, .5), 2, 35.25]], 0.85);
+  wipe(37.0);
+
+  // ---- 7. Values (37 – 44)
+  const vcard = el("div", "card", `<div class="vals"></div>`); overlay.append(vcard);
+  const vs = vcard.firstChild;
+  const v1 = caption(vs, "Lives in your *menu bar.*"), v2 = caption(vs, "Idles at *0% CPU.*"), v3 = caption(vs, "Layouts never leave *your Mac.*");
+  const mi = el("img"); mi.src = "menubar.png"; mi.alt = ""; v1.append(mi); gsap.set(mi, { autoAlpha: 0, scale: 0.4 });
+  gsap.set(vcard, { autoAlpha: 0 });
+  tl.set(vcard, { autoAlpha: 1 }, 37.0);
+  [[v1, 37.1], [v2, 38.9], [v3, 40.95]].forEach(([v, t]) => { showCap(v, t); sfx("thud", t); });
+  tl.to(mi, { autoAlpha: 1, scale: 1, duration: 0.4, ease: "back.out(3)" }, 37.7); sfx("pop", 37.7, { i: 4 });
+  tl.to(vs, { scale: 1.03, duration: 3.0, ease: "none" }, 41.0);
+  wipe(44.0);
+  tl.set(vcard, { autoAlpha: 0 }, 44.0);
+
+  // ---- 8. End card (44 – 50)
+  const ecard = el("div", "card", `<div class="rays"></div><div class="title-stack"><img class="icon" src="icon.png" alt="Vibe Station app icon"><div class="word">Vibe Station</div><div class="tag"></div><div class="end-sub"><b>github.com/kengjin/vibe-station</b><span>macOS 15+ · Apple silicon</span></div></div>`);
+  overlay.append(ecard);
+  const tag = caption(ecard.querySelector(".tag"), "Keep the *vibes* of your workstation.", "tagw"); tag.style.display = "contents";
+  const eicon = ecard.querySelector(".icon"), eword = ecard.querySelector(".word"), esub = ecard.querySelector(".end-sub");
+  gsap.set(ecard, { autoAlpha: 0 }); gsap.set(eicon, { scale: 0.3, rotate: 15, autoAlpha: 0 }); gsap.set(eword, { autoAlpha: 0, y: 60, scale: 1.2 }); gsap.set(esub, { autoAlpha: 0, y: 30 });
+  tl.set(ecard, { autoAlpha: 1 }, 44.0);
+  tl.fromTo(ecard.querySelector(".rays"), { rotate: 0, scale: 0.5 }, { rotate: 70, scale: 1, duration: 6, ease: "power1.out" }, 44.0);
+  tl.to(eicon, { scale: 1, rotate: 0, autoAlpha: 1, duration: 0.8, ease: "elastic.out(1, 0.6)" }, 44.0); sfx("impact", 44.0, { size: 1 }); shake(44.02, 20, 0.45); flash(44.0, 0.6, 0.5);
+  tl.to(eword, { autoAlpha: 1, y: 0, scale: 1, duration: 0.5, ease: "expo.out" }, 44.15);
+  showCap(tag, 45.15);
+  tl.to(esub, { autoAlpha: 1, y: 0, duration: 0.6, ease: "expo.out" }, 46.5);
+  tl.to("#rig", { autoAlpha: 0, duration: 0.9, ease: "power1.in" }, 49.05);
+
+  // Glow breathes on every beat while the groove plays.
+  for (let b = 8; b < 44; b += 0.5) tl.fromTo("#glow", { opacity: 1, scale: 1.05 }, { opacity: 0.55, scale: 1, duration: 0.45, ease: "power2.out", immediateRender: false }, b);
+  tl.to({}, { duration: 0.01 }, DUR - 0.01);
+
+  const VO = [["01a", 0.45], ["01b", 1.6], ["02", 4.25], ["03", 8.12], ["04", 10.15], ["05", 15.05], ["06a", 18.45], ["06b", 19.45], ["06c", 20.45],
+    ["06d", 21.0], ["07", 24.4], ["08", 31.05], ["09a", 37.05], ["09b", 38.85], ["09c", 40.9], ["10a", 44.1], ["10b", 45.15]];
+  window.__cues = { sfx: cues.slice().sort((a, b) => a.t - b.t), vo: VO, dur: DUR };
+})();
+</script>
+<script>
+(() => {
+  const { tl, DUR } = window.__vs;
+  const $ = (s) => document.querySelector(s);
+  const wrap = $("#wrap"), stage = $("#stage"), play = $("#play"), mute = $("#mute"), scrub = $("#scrub"), time = $("#time"), tap = $("#tap");
+  const render = new URLSearchParams(location.search).has("render");
+  const ICON = {
+    play: `<svg viewBox="0 0 18 18"><path d="M5 3 L15 9 L5 15 Z" fill="currentColor"/></svg>`,
+    pause: `<svg viewBox="0 0 18 18"><rect x="4" y="3" width="3.5" height="12" rx="1" fill="currentColor"/><rect x="10.5" y="3" width="3.5" height="12" rx="1" fill="currentColor"/></svg>`,
+    on: `<svg viewBox="0 0 18 18"><path d="M2 7h3l4-3v10l-4-3H2z M12 6c1.5 1.5 1.5 4.5 0 6 M14 4c2.6 2.6 2.6 7.4 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+    off: `<svg viewBox="0 0 18 18"><path d="M2 7h3l4-3v10l-4-3H2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 7l4 4M16 7l-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+  };
+  const CHAPS = [["Intro", 0], ["Meet", 8], ["Restore", 10], ["Locations", 18], ["Shortcuts", 24], ["Snap", 30.6], ["End", 37]];
+  const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+  if (render) {
+    document.body.classList.add("render");
+    window.__seek = (t) => { tl.seek(t, false); };
+    window.__ready = document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => null))));
+    return;
+  }
+
+  const audio = new Audio("soundtrack.mp3"); audio.preload = "auto";
+  let playing = false, clock0 = 0, t0 = 0, useAudio = true, fresh = true;
+  const now = () => (useAudio ? audio.currentTime : t0 + (performance.now() - clock0) / 1000);
+  function frame() {
+    if (!playing) return;
+    const t = Math.min(now(), DUR); tl.seek(t, false); sync();
+    if (t >= DUR - 0.01) { stop(); return; }
+    requestAnimationFrame(frame);
+  }
+  function start() {
+    let t = tl.time(); if (t >= DUR - 0.05 || fresh) t = 0;
+    fresh = false;
+    tl.seek(t, false); tap.hidden = true; playing = true;
+    t0 = t; clock0 = performance.now(); useAudio = true;
+    try { audio.currentTime = t; } catch (e) { useAudio = false; }
+    audio.play().catch(() => { useAudio = false; t0 = tl.time(); clock0 = performance.now(); });
+    requestAnimationFrame(frame); sync();
+  }
+  function stop() { playing = false; audio.pause(); sync(); }
+  const toggle = () => (playing ? stop() : start());
+  function seekTo(t) { tl.seek(t, false); t0 = t; clock0 = performance.now(); try { audio.currentTime = t; } catch (e) { /* audio not ready yet; the film still seeks */ } sync(); }
+  function sync() {
+    const t = tl.time();
+    scrub.value = t; time.textContent = `${fmt(t)} / ${fmt(DUR)}`;
+    play.innerHTML = playing ? ICON.pause : ICON.play; play.setAttribute("aria-label", playing ? "Pause" : "Play");
+    mute.innerHTML = audio.muted ? ICON.off : ICON.on; mute.setAttribute("aria-label", audio.muted ? "Unmute" : "Mute");
+    document.querySelectorAll(".chap").forEach((b, i) => b.classList.toggle("on", t >= CHAPS[i][1] && (i === CHAPS.length - 1 || t < CHAPS[i + 1][1])));
+  }
+  function fit() { stage.style.transform = `scale(${wrap.clientWidth / 1920})`; }
+
+  const chaps = $("#chaps");
+  CHAPS.forEach(([n, t]) => { const b = document.createElement("button"); b.className = "chap"; b.textContent = n; b.onclick = () => { fresh = false; seekTo(t); if (!playing) start(); }; chaps.append(b); });
+  play.onclick = toggle; wrap.onclick = toggle;
+  mute.onclick = () => { audio.muted = !audio.muted; sync(); };
+  scrub.addEventListener("input", () => { if (playing) stop(); tap.hidden = true; fresh = false; seekTo(+scrub.value); });
+  document.addEventListener("keydown", (e) => { if (e.code === "Space" && e.target.tagName !== "INPUT" && e.target.tagName !== "BUTTON") { e.preventDefault(); toggle(); } });
+  new ResizeObserver(fit).observe(wrap); fit();
+  document.fonts.ready.then(() => { tl.seek(9.4, false); tap.hidden = false; sync(); });
+  sync();
+})();
+</script>
