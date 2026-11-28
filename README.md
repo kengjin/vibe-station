@@ -32,8 +32,8 @@ brew install --cask vibe-station
 
 ### By hand
 
-1. Download `VibeStation-<version>.zip` from the [latest release](https://github.com/kengjin/vibe-station/releases/latest) and unzip it.
-2. Move `VibeStation.app` to `/Applications`.
+1. Download `VibeStation-<version>.dmg` from the [latest release](https://github.com/kengjin/vibe-station/releases/latest) and open it.
+2. Drag Vibe Station onto the Applications folder, then eject the disk image.
 3. Open it. It's signed with a Developer ID certificate and notarized by Apple, so it opens like any other app.
 4. When asked, turn on Vibe Station in System Settings ▸ Privacy & Security ▸ Accessibility. It needs this to read and move windows.
 5. Optional: Settings… (⌘, in the menu) ▸ Open at login.
@@ -82,11 +82,11 @@ xcodebuild -scheme VibeStation -destination 'platform=macOS,arch=arm64' build te
 swiftformat --lint .
 swiftlint
 
-# Build, sign, notarize and check the release zip without publishing
+# Build, sign, notarize and check the release disk image without publishing
 # (drop --dry-run to publish; needs a Developer ID certificate and a notarytool profile, see the script)
 ./scripts/release.sh --dry-run
 
-# If only the GitHub upload failed, publish the already-notarized zip without notarizing again
+# If only the GitHub upload failed, publish the already-notarized disk image without notarizing again
 ./scripts/release.sh --publish-only
 ```
 

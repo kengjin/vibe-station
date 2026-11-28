@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds Vibe Station signed with your Developer ID certificate, notarizes and
-# staples it, checks it with Gatekeeper, zips it, and publishes it as a GitHub
-# release tagged v<MARKETING_VERSION> from project.yml.
+# staples it, packs it into a signed and notarized disk image, checks both with
+# Gatekeeper, and publishes the image as a GitHub release tagged v<MARKETING_VERSION>
+# from project.yml.
 #
 # Needs, once per Mac:
 #   - a "Developer ID Application" certificate in the login keychain
@@ -13,8 +14,8 @@
 # Usage: ./scripts/release.sh [--dry-run | --publish-only]
 #   (none)          build, sign, notarize, check, then publish
 #   --dry-run       build, sign, notarize and check, but publish nothing
-#   --publish-only  publish the zip an earlier run already built and notarized, e.g. after a
-#                   failed GitHub upload. Refused unless that zip came from the current commit,
+#   --publish-only  publish the disk image an earlier run already built and notarized, e.g. after
+#                   a failed GitHub upload. Refused unless that image came from the current commit,
 #                   has the current version, and still passes Gatekeeper.
 set -euo pipefail
 
@@ -41,9 +42,9 @@ esac
 version="$(awk '/MARKETING_VERSION:/ && !found++ {print $2}' project.yml)"
 [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "couldn't read a version like 1.2.3 from project.yml (got '${version}')"
 readonly tag="v${version}"
-readonly zip="${dist}/VibeStation-${version}.zip"
-# The commit the zip was built from, so --publish-only can't publish a stale build.
-readonly zip_commit_file="${zip}.commit"
+readonly dmg="${dist}/VibeStation-${version}.dmg"
+# The commit the disk image was built from, so --publish-only can't publish a stale build.
+readonly dmg_commit_file="${dmg}.commit"
 
 check_ready_to_publish() {
   [[ -z "$(git status --porcelain)" ]] || fail "commit or stash your changes first; a release must match a commit"
@@ -69,6 +70,11 @@ check_signing_setup() {
     || fail "notarytool profile '${notary_profile}' is missing or can't sign in; see the header of this script"
 }
 
+# The full name of the certificate that signed the app, e.g. "Developer ID Application: Name (TEAM)".
+app_signer() {
+  codesign -dvv "${app}" 2>&1 | awk -F= '/^Authority=/ && !found++ {print $2}'
+}
+
 # Developer ID signing for this build only; everyday builds keep Local.xcconfig's identity.
 # --timestamp is required for notarization; base entitlements would add get-task-allow,
 # which notarization rejects.
@@ -84,7 +90,7 @@ build_and_sign() {
     build -quiet
   codesign --verify --deep --strict "${app}"
   local signer
-  signer="$(codesign -dvv "${app}" 2>&1 | awk -F= '/^Authority=/ && !found++ {print $2}')"
+  signer="$(app_signer)"
   [[ "${signer}" == "${signing_identity}:"* ]] || fail "signed by '${signer:-ad-hoc}', expected ${signing_identity}"
   if codesign -d --entitlements - --xml "${app}" 2>/dev/null | grep -q "get-task-allow"; then
     fail "the app has the get-task-allow entitlement, which notarization rejects"
@@ -92,50 +98,89 @@ build_and_sign() {
   echo "Signed by:  ${signer}"
 }
 
-notarize_and_staple() {
-  mkdir -p "${dist}"
-  local upload="${dist}/VibeStation-${version}-upload.zip"
-  ditto -c -k --keepParent "${app}" "${upload}"
-  echo "Submitting to Apple's notary service (usually a few minutes)..."
+# Sends a file to Apple's notary service and waits; fails with Apple's log unless it's accepted.
+notarize() {
+  local file="$1"
+  echo "Submitting $(basename "${file}") to Apple's notary service (usually a few minutes)..."
   local result status submission
-  result="$(xcrun notarytool submit "${upload}" --keychain-profile "${notary_profile}" --wait --output-format json)"
+  result="$(xcrun notarytool submit "${file}" --keychain-profile "${notary_profile}" --wait --output-format json)"
   status="$(plutil -extract status raw - <<< "${result}" 2>/dev/null || echo unknown)"
   submission="$(plutil -extract id raw - <<< "${result}" 2>/dev/null || echo unknown)"
   if [[ "${status}" != "Accepted" ]]; then
     echo "Notarization ${status} (submission ${submission}). Apple's log:" >&2
     xcrun notarytool log "${submission}" --keychain-profile "${notary_profile}" >&2 || true
-    fail "notarization was not accepted"
+    fail "notarization of $(basename "${file}") was not accepted"
   fi
+}
+
+# Notarizes the app and attaches the approval, so it opens without a warning even offline
+# once it's copied out of the disk image.
+notarize_app() {
+  mkdir -p "${dist}"
+  local upload="${dist}/VibeStation-${version}-upload.zip"
+  ditto -c -k --keepParent "${app}" "${upload}"
+  notarize "${upload}"
   rm -f "${upload}"
-  # Attach the approval to the app, so it opens without a warning even offline.
   xcrun stapler staple "${app}"
-  ditto -c -k --keepParent "${app}" "${zip}"
-  git rev-parse HEAD > "${zip_commit_file}"
 }
 
-# Unzips the release zip and checks what users will get: right version, stapled,
-# and accepted by Gatekeeper as notarized.
-verify_zip() {
-  [[ -f "${zip}" ]] || fail "${zip} not found; run without --publish-only to build it"
-  local check
-  check="$(mktemp -d)"
-  ditto -x -k "${zip}" "${check}"
-  local unpacked="${check}/VibeStation.app"
-  local zipped_version
-  zipped_version="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "${unpacked}/Contents/Info.plist")"
-  [[ "${zipped_version}" == "${version}" ]] || fail "the zip holds version ${zipped_version}, expected ${version}"
-  xcrun stapler validate "${unpacked}" >/dev/null || fail "the app in the zip has no stapled notarization"
+# A compressed disk image holding the stapled app and a link to /Applications to drag it
+# onto. The image itself is signed, notarized and stapled too, so opening it raises no warning.
+build_dmg() {
+  local staging
+  staging="$(mktemp -d)"
+  ditto "${app}" "${staging}/VibeStation.app"
+  ln -s /Applications "${staging}/Applications"
+  hdiutil create -volname "Vibe Station" -srcfolder "${staging}" -format UDZO -ov -quiet "${dmg}"
+  rm -rf "${staging}"
+  codesign --sign "$(app_signer)" --timestamp "${dmg}"
+  notarize "${dmg}"
+  xcrun stapler staple "${dmg}"
+  git rev-parse HEAD > "${dmg_commit_file}"
+}
+
+# Checks the app users will copy out of the image: right version, stapled, and accepted
+# by Gatekeeper as notarized.
+verify_packaged_app() {
+  local packaged="$1"
+  local packaged_version
+  packaged_version="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "${packaged}/Contents/Info.plist")"
+  [[ "${packaged_version}" == "${version}" ]] || fail "the disk image holds version ${packaged_version}, expected ${version}"
+  xcrun stapler validate "${packaged}" >/dev/null || fail "the app in the disk image has no stapled notarization"
   local assessment
-  assessment="$(spctl --assess --type execute -vv "${unpacked}" 2>&1)"
+  assessment="$(spctl --assess --type execute -vv "${packaged}" 2>&1)"
   grep -q "source=Notarized Developer ID" <<< "${assessment}" || fail "Gatekeeper doesn't accept the app: ${assessment}"
-  rm -rf "${check}"
-  echo "Gatekeeper: Notarized Developer ID (stapled)"
 }
 
-check_zip_matches_commit() {
-  [[ -f "${zip_commit_file}" ]] || fail "no record of which commit built ${zip}; rebuild without --publish-only"
-  [[ "$(cat "${zip_commit_file}")" == "$(git rev-parse HEAD)" ]] \
-    || fail "${zip} was built from another commit; rebuild without --publish-only"
+# Checks the disk image is stapled and accepted by Gatekeeper, then mounts it and checks
+# the app inside and the /Applications link.
+verify_dmg() {
+  [[ -f "${dmg}" ]] || fail "${dmg} not found; run without --publish-only to build it"
+  xcrun stapler validate "${dmg}" >/dev/null || fail "the disk image has no stapled notarization"
+  local assessment
+  assessment="$(spctl --assess --type open --context context:primary-signature -vv "${dmg}" 2>&1)"
+  grep -q "source=Notarized Developer ID" <<< "${assessment}" \
+    || fail "Gatekeeper doesn't accept the disk image: ${assessment}"
+  local mount
+  mount="$(mktemp -d)"
+  hdiutil attach "${dmg}" -readonly -nobrowse -noautoopen -mountpoint "${mount}" -quiet
+  # In a subshell, so a failed check still detaches the image before the script stops.
+  if ! (
+    verify_packaged_app "${mount}/VibeStation.app"
+    [[ -L "${mount}/Applications" ]] || fail "the disk image has no Applications link"
+  ); then
+    hdiutil detach "${mount}" -quiet || true
+    exit 1
+  fi
+  hdiutil detach "${mount}" -quiet
+  rmdir "${mount}"
+  echo "Gatekeeper: Notarized Developer ID (disk image and app stapled)"
+}
+
+check_dmg_matches_commit() {
+  [[ -f "${dmg_commit_file}" ]] || fail "no record of which commit built ${dmg}; rebuild without --publish-only"
+  [[ "$(cat "${dmg_commit_file}")" == "$(git rev-parse HEAD)" ]] \
+    || fail "${dmg} was built from another commit; rebuild without --publish-only"
 }
 
 # Optional "What's new" section for this version's release notes.
@@ -143,7 +188,7 @@ readonly whats_new="docs/release-notes/${version}.md"
 
 publish() {
   local checksum notes
-  checksum="$(shasum -a 256 "${zip}" | awk '{print $1}')"
+  checksum="$(shasum -a 256 "${dmg}" | awk '{print $1}')"
   notes="$(mktemp)"
   local changes=""
   if [[ -f "${whats_new}" ]]; then
@@ -157,17 +202,17 @@ ${changes}
 **Keep the vibes of your workstation.** Vibe Station recognises which monitors are connected, remembers each location's window layout, and puts windows back (launching missing apps) when you reconnect.
 
 ### Install
-1. Download \`VibeStation-${version}.zip\`, unzip it, and move \`VibeStation.app\` to \`/Applications\`.
+1. Download \`VibeStation-${version}.dmg\`, open it, and drag Vibe Station onto the Applications folder.
 2. Open it, and turn on Vibe Station in System Settings ▸ Privacy & Security ▸ Accessibility.
 
 Signed with a Developer ID certificate and notarized by Apple.
 
 SHA-256: \`${checksum}\`
 NOTES
-  if ! gh release create "${tag}" "${zip}" --target "$(git rev-parse HEAD)" \
+  if ! gh release create "${tag}" "${dmg}" --target "$(git rev-parse HEAD)" \
     --title "Vibe Station ${version}" --notes-file "${notes}"; then
     rm -f "${notes}"
-    fail "publishing failed, but ${zip} is notarized; retry with ./scripts/release.sh --publish-only"
+    fail "publishing failed, but ${dmg} is notarized; retry with ./scripts/release.sh --publish-only"
   fi
   rm -f "${notes}"
   update_cask "${checksum}"
@@ -182,8 +227,10 @@ update_cask() {
   sed -i '' -E \
     -e "s/^(  version )\"[^\"]*\"/\1\"${version}\"/" \
     -e "s/^(  sha256 )\"[0-9a-f]*\"/\1\"${checksum}\"/" \
+    -e '/^  url "/ s/\.zip"$/.dmg"/' \
     "${cask}"
   grep -q "version \"${version}\"" "${cask}" && grep -q "sha256 \"${checksum}\"" "${cask}" \
+    && grep -q '^  url ".*\.dmg"$' "${cask}" \
     || fail "couldn't update ${cask}; set version ${version} and sha256 ${checksum} by hand"
   echo "Updated ${cask} to ${version}. Commit and push it so 'brew upgrade' sees the release."
 }
@@ -193,9 +240,10 @@ case "${mode}" in
     [[ "${mode}" == "dry-run" ]] || check_ready_to_publish
     check_signing_setup
     build_and_sign
-    notarize_and_staple
-    verify_zip
-    echo "Built ${zip} (SHA-256 $(shasum -a 256 "${zip}" | awk '{print $1}'))"
+    notarize_app
+    build_dmg
+    verify_dmg
+    echo "Built ${dmg} (SHA-256 $(shasum -a 256 "${dmg}" | awk '{print $1}'))"
     if [[ "${mode}" == "dry-run" ]]; then
       echo "Dry run: nothing published."
       exit 0
@@ -204,8 +252,8 @@ case "${mode}" in
     ;;
   publish-only)
     check_ready_to_publish
-    check_zip_matches_commit
-    verify_zip
+    check_dmg_matches_commit
+    verify_dmg
     publish
     ;;
 esac
