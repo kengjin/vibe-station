@@ -52,6 +52,16 @@ check_ready_to_publish() {
   fi
 }
 
+# The team from Config/Local.xcconfig. Passed on the command line so Swift package targets
+# (e.g. KeyboardShortcuts' resource bundle) sign with it too; they don't read the xcconfig.
+read_team() {
+  local team
+  team="$(awk -F= '/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=/ {gsub(/[[:space:]]/, "", $2); print $2}' \
+    Config/Local.xcconfig 2>/dev/null | tail -1)"
+  [[ "${team}" =~ ^[A-Z0-9]{10}$ ]] || fail "set DEVELOPMENT_TEAM in Config/Local.xcconfig (a 10-character team ID)"
+  echo "${team}"
+}
+
 check_signing_setup() {
   security find-identity -v -p codesigning | grep -q "\"${signing_identity}: " \
     || fail "no ${signing_identity} certificate in the keychain"
@@ -63,11 +73,13 @@ check_signing_setup() {
 # --timestamp is required for notarization; base entitlements would add get-task-allow,
 # which notarization rejects.
 build_and_sign() {
+  local team
+  team="$(read_team)"
   xcodegen generate --quiet
   rm -rf "${derived}" "${dist}"
   xcodebuild -scheme VibeStation -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "${derived}" \
-    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${signing_identity}" \
+    CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${signing_identity}" DEVELOPMENT_TEAM="${team}" \
     OTHER_CODE_SIGN_FLAGS="--timestamp" CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
     build -quiet
   codesign --verify --deep --strict "${app}"
