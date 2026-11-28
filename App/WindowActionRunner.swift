@@ -27,6 +27,8 @@ final class WindowActionRunner {
     private(set) var lastOutcome: Outcome?
     /// The action in flight; presses while it runs are dropped. Exposed for tests.
     private(set) var pending: Task<Void, Never>?
+    /// Windows forgotten while an action ran, so its result doesn't bring them back.
+    private var forgottenWhileRunning: Set<UInt32> = []
 
     init(
         coordinator: AppCoordinator,
@@ -58,12 +60,38 @@ final class WindowActionRunner {
         }
     }
 
+    /// Moves a dragged window to a snap area's target and remembers it like a shortcut would.
+    /// `before` is the frame to go back to on Restore or unsnap.
+    func snap(_ handle: any FocusedWindowHandle, action: WindowAction, target: Rect, before: Rect) {
+        guard pending == nil, coordinator.canRunWindowActions else {
+            Self.log.notice("Snap dropped: another window action or a restore is running")
+            return
+        }
+        let request = SnapRequest(
+            action: action, target: target, before: before, screens: screens.screenAreas(), state: state
+        )
+        pending = Task { [weak self] in
+            let result = await Task.detached { Self.executeSnap(request, on: handle) }.value
+            self?.finish(result)
+        }
+    }
+
+    /// Forgets a window's snap, e.g. once it has been dragged away and given its old size back.
+    func forget(windowID: UInt32) {
+        state = WindowActionState(history: state.history.removing(windowID: windowID), cycle: .initial)
+        if pending != nil {
+            forgottenWhileRunning.insert(windowID)
+        }
+    }
+
     private func finish(_ result: Result) {
         pending = nil
         lastOutcome = result.outcome
         if let newState = result.state {
-            state = newState
+            let history = forgottenWhileRunning.reduce(newState.history) { $0.removing(windowID: $1) }
+            state = WindowActionState(history: history, cycle: newState.cycle)
         }
+        forgottenWhileRunning = []
         switch result.outcome {
         case let .failed(reason):
             Self.log.notice("Window action failed: \(reason, privacy: .public)")
@@ -111,6 +139,27 @@ extension WindowActionRunner {
             return Result(outcome: .failed("The window didn't move"), state: nil)
         }
         let state = request.state.after(request.action, window: window, fraction: plan.fraction, final: final)
+        return Result(outcome: .moved, state: state)
+    }
+
+    struct SnapRequest: Sendable {
+        let action: WindowAction
+        let target: Rect
+        let before: Rect
+        let screens: [ScreenArea]
+        let state: WindowActionState
+    }
+
+    nonisolated static func executeSnap(_ request: SnapRequest, on handle: any FocusedWindowHandle) -> Result {
+        guard let final = apply(request.target, to: handle, screens: request.screens) else {
+            return Result(outcome: .failed("The window didn't move"), state: nil)
+        }
+        let dragged = handle.window
+        let before = FocusedWindow(
+            id: dragged.id, bundleID: dragged.bundleID, frame: request.before,
+            isResizable: dragged.isResizable, isFullScreen: dragged.isFullScreen
+        )
+        let state = request.state.after(request.action, window: before, fraction: .half, final: final)
         return Result(outcome: .moved, state: state)
     }
 

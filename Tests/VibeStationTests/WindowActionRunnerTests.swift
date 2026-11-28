@@ -10,10 +10,17 @@ final class FakeFocusedWindowHandle: FocusedWindowHandle {
     let window: FocusedWindow
     private let script: Mutex<[MoveOutcome]>
     private let applied = Mutex<[Rect]>([])
+    /// Frames `currentFrame()` returns in turn; the last one repeats.
+    private let liveFrames: Mutex<[Rect]>
 
-    init(_ window: FocusedWindow, script: [MoveOutcome] = []) {
+    init(_ window: FocusedWindow, script: [MoveOutcome] = [], liveFrames: [Rect] = []) {
         self.window = window
         self.script = Mutex(script)
+        self.liveFrames = Mutex(liveFrames.isEmpty ? [window.frame] : liveFrames)
+    }
+
+    func currentFrame() -> Rect? {
+        liveFrames.withLock { $0.count > 1 ? $0.removeFirst() : $0.first }
     }
 
     var frames: [Rect] {

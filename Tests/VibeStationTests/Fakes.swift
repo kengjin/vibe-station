@@ -201,6 +201,7 @@ final class FakeAppLauncher: AppLaunching {
 final class InMemoryPreferenceStorage: PreferenceStorage {
     private let flags = Mutex<[String: Bool]>([:])
     private let lists = Mutex<[String: [String]]>([:])
+    private let dictionaries = Mutex<[String: [String: String]]>([:])
 
     func bool(forKey key: String) -> Bool? {
         flags.withLock { $0[key] }
@@ -216,6 +217,14 @@ final class InMemoryPreferenceStorage: PreferenceStorage {
 
     func set(_ value: [String], forKey key: String) {
         lists.withLock { $0[key] = value }
+    }
+
+    func stringDictionary(forKey key: String) -> [String: String]? {
+        dictionaries.withLock { $0[key] }
+    }
+
+    func set(_ value: [String: String], forKey key: String) {
+        dictionaries.withLock { $0[key] = value }
     }
 }
 

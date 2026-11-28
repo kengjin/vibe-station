@@ -293,7 +293,7 @@ Behaviour rules the tests pin down:
 **VibeCore**
 - `Model/SnapZone.swift`: 8 zones (four corners, top, bottom, left, right edges). `SnapZoneAction`: none, a single `WindowAction`, or a compound: **"half, top/bottom half near corners"** (left/right edges: the side half, but the top or bottom half when the cursor is within the corner band of that edge) and **"thirds, drag toward center"** (bottom edge: the third under the cursor; moving inward from an outer third widens it to two thirds).
 - `Model/SnapAreaConfig.swift`: zone → action map plus the four toggles. Defaults: corners → quarters, top → maximize, left/right → the half compound, bottom → the thirds compound. Validated when loaded from `UserDefaults` (unknown values fall back to defaults).
-- `Geometry/SnapZoneResolver.swift`: cursor + screen frame + `SnapMetrics` (edge margin 5 pt, corner size 20 pt, corner band 1/6 of the edge) → zone → resolved `WindowAction`.
+- `Geometry/SnapZoneResolver.swift`: cursor + screen frame + `SnapMetrics` (edge margin 5 pt, corner size 60 pt (140 pt beside an edge shared with another screen), corner band 1/6 of the edge) → zone → resolved `WindowAction`.
 - `State/DragSnapSession.swift`: pure state machine. Events: `mouseDown(windowID, frame)`, `dragged(cursor, windowFrame?)`, `mouseUp`. Outputs: `showFootprint(Rect)`, `hideFootprint`, `apply(WindowAction)`, `restoreSize(Rect)`. It treats a drag as a **move** only when the window's origin changes and its size does not (resizes are ignored), and does unsnap restore on the first move of a window whose frame still equals its last snapped frame in `FrameHistory`, keeping the cursor at the same relative spot on the title bar.
 
 **Adapters**
@@ -303,7 +303,7 @@ Behaviour rules the tests pin down:
 
 **Snap Areas tab:** the four toggles (snap by dragging, restore size when unsnapped, haptic feedback, animate footprint) and a 3×3 grid of pickers around a screen preview (our own drawing: rounded rect with the desktop picture from `NSWorkspace.desktopImageURL`, gradient fallback). Each picker lists None, the compounds and every `WindowAction`.
 
-**macOS tiling clash:** macOS 15's own "Drag windows to screen edges to tile" (Desktop & Dock) fights drag-to-snap. Read `com.apple.WindowManager` `EnableTilingByEdgeDrag`; when it's on, show a note in the tab with a button that opens Desktop & Dock settings. We never change that setting ourselves.
+**macOS tiling clash:** macOS 15's own "Drag windows to screen edges to tile" (Desktop & Dock) fights drag-to-snap. Read `com.apple.WindowManager` `EnableTilingByEdgeDrag` and `EnableTopTilingByEdgeDrag` (drag to the menu bar to fill); when either is on, show a note in the tab with a button that opens Desktop & Dock settings. We never change that setting ourselves.
 
 **Tests first:** `SnapZoneResolverTests` (every zone, corner bands, thirds-toward-center, multi-screen with screens above/left, cursor exactly on the boundary), `DragSnapSessionTests` (move vs resize, cancel by dragging back out, unsnap restore once, mouse-up without a zone), `SnapAreaConfigTests` (round-trip, bad stored values).
 

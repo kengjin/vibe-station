@@ -8,6 +8,8 @@ protocol PreferenceStorage: AnyObject, Sendable {
     func set(_ value: Bool, forKey key: String)
     func strings(forKey key: String) -> [String]?
     func set(_ value: [String], forKey key: String)
+    func stringDictionary(forKey key: String) -> [String: String]?
+    func set(_ value: [String: String], forKey key: String)
 }
 
 /// `UserDefaults` is documented as thread-safe.
@@ -34,6 +36,14 @@ final class UserDefaultsPreferenceStorage: PreferenceStorage, @unchecked Sendabl
     func set(_ value: [String], forKey key: String) {
         defaults.set(value, forKey: key)
     }
+
+    func stringDictionary(forKey key: String) -> [String: String]? {
+        defaults.object(forKey: key) as? [String: String]
+    }
+
+    func set(_ value: [String: String], forKey key: String) {
+        defaults.set(value, forKey: key)
+    }
 }
 
 /// The app's user settings, with their defaults.
@@ -42,6 +52,11 @@ struct Preferences: Sendable {
         static let autoSave = "autoSaveEnabled"
         static let excludedApps = "excludedBundleIDs"
         static let spaces = "spacesEnabled"
+        static let snapEnabled = "snapAreasEnabled"
+        static let snapRestoresSize = "snapAreasRestoreSize"
+        static let snapHaptics = "snapAreasHaptics"
+        static let snapAnimates = "snapAreasAnimate"
+        static let snapZones = "snapAreaZones"
     }
 
     static let defaultAutoSave = true
@@ -77,5 +92,25 @@ struct Preferences: Sendable {
 
     func setExcludedApps(_ bundleIDs: [String]) {
         storage.set(LayoutFilter.normalizedExclusions(bundleIDs), forKey: Key.excludedApps)
+    }
+
+    /// Snap-area settings. Damaged stored values fall back to the defaults (see `SnapAreaConfig`).
+    var snapAreaConfig: SnapAreaConfig {
+        let standard = SnapAreaConfig.standard
+        return SnapAreaConfig(
+            storedActions: storage.stringDictionary(forKey: Key.snapZones) ?? [:],
+            isEnabled: storage.bool(forKey: Key.snapEnabled) ?? standard.isEnabled,
+            restoresSizeOnUnsnap: storage.bool(forKey: Key.snapRestoresSize) ?? standard.restoresSizeOnUnsnap,
+            hapticFeedback: storage.bool(forKey: Key.snapHaptics) ?? standard.hapticFeedback,
+            animatesFootprint: storage.bool(forKey: Key.snapAnimates) ?? standard.animatesFootprint
+        )
+    }
+
+    func setSnapAreaConfig(_ config: SnapAreaConfig) {
+        storage.set(config.storedActions, forKey: Key.snapZones)
+        storage.set(config.isEnabled, forKey: Key.snapEnabled)
+        storage.set(config.restoresSizeOnUnsnap, forKey: Key.snapRestoresSize)
+        storage.set(config.hapticFeedback, forKey: Key.snapHaptics)
+        storage.set(config.animatesFootprint, forKey: Key.snapAnimates)
     }
 }

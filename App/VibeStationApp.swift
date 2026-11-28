@@ -7,6 +7,9 @@ struct VibeStationApp: App {
     @State private var coordinator: AppCoordinator
     /// Kept for the app's lifetime: the shortcut handlers point at it weakly.
     @State private var windowActions: WindowActionRunner
+    @State private var snapAreas: SnapAreasModel
+    /// Kept for the app's lifetime: it owns the mouse monitor.
+    @State private var dragSnap: DragSnapController
     @State private var loginItem = LoginItemModel(service: SMLoginItemService())
 
     init() {
@@ -15,8 +18,14 @@ struct VibeStationApp: App {
         coordinator.start()
         let windowActions = WindowActionRunner(coordinator: coordinator)
         WindowShortcuts.register(runner: windowActions, coordinator: coordinator)
+        let snapAreas = SnapAreasModel(preferences: coordinator.preferences)
+        let dragSnap = DragSnapController(coordinator: coordinator, runner: windowActions, model: snapAreas)
+        snapAreas.onChange = { [weak dragSnap] _ in dragSnap?.refresh() }
+        dragSnap.refresh()
         _coordinator = State(initialValue: coordinator)
         _windowActions = State(initialValue: windowActions)
+        _snapAreas = State(initialValue: snapAreas)
+        _dragSnap = State(initialValue: dragSnap)
     }
 
     /// Extra space between the menu-bar icon and the location name. The status item
@@ -38,7 +47,7 @@ struct VibeStationApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(coordinator: coordinator, loginItem: loginItem)
+            SettingsView(coordinator: coordinator, loginItem: loginItem, snapAreas: snapAreas)
         }
     }
 }

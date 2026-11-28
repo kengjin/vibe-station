@@ -21,6 +21,19 @@ public enum SnapCalculator {
         metrics: SnapMetrics = .standard
     ) -> Rect? {
         guard let screen = screen(for: window, in: screens) else { return nil }
+        return target(for: action, window: window, on: screen, screens: screens, fraction: fraction, metrics: metrics)
+    }
+
+    /// The same, on a given screen: used by snap areas, where the screen is the one under
+    /// the cursor rather than the one the window is mostly on.
+    public static func target(
+        for action: WindowAction,
+        window: Rect,
+        on screen: ScreenArea,
+        screens: [ScreenArea],
+        fraction: SnapFraction = .half,
+        metrics: SnapMetrics = .standard
+    ) -> Rect? {
         let visible = screen.visibleFrame
         switch action {
         case .restore:

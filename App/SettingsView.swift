@@ -5,6 +5,7 @@ import VibeCore
 struct SettingsView: View {
     let coordinator: AppCoordinator
     let loginItem: LoginItemModel
+    let snapAreas: SnapAreasModel
 
     var body: some View {
         TabView {
@@ -12,6 +13,8 @@ struct SettingsView: View {
                 .tabItem { Label("General", systemImage: "gearshape") }
             ShortcutsSettingsView()
                 .tabItem { Label("Shortcuts", systemImage: "command.square") }
+            SnapAreasSettingsView(model: snapAreas)
+                .tabItem { Label("Snap Areas", systemImage: "macwindow.and.cursorarrow") }
         }
     }
 }

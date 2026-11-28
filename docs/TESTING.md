@@ -179,3 +179,22 @@ Setup: quit any other window-snapping utility, so the ⌃⌥ shortcuts are free.
 - [x] With another snapping utility running first, its clashing shortcuts don't fire Vibe Station's actions, and nothing crashes
 - [x] After a snap, auto-save picks up the new frame (the log shows "Auto-saved" about 2 s later)
 - [x] Menu ▸ Move Window lists every action with its picture and current shortcut. Clicking one moves the window of the app you were using (not Vibe Station's), and a rebound shortcut shows up there after reopening the menu
+
+## Phase 10: Snap areas
+
+Setup: turn off macOS's own "Drag windows to screen edges to tile" (System Settings ▸ Desktop & Dock) and quit any other snapping utility. Two displays where possible. Watch the log (`category == "SnapAreas"`).
+
+- [x] Drag a window by its title bar to each of the 8 zones on both displays: a footprint appears, and releasing snaps the window to it (corners → quarters, top → maximize, left/right → halves, bottom → thirds)
+- [x] Left and right edges near the top or bottom corner give the top or bottom half
+- [x] Along the bottom edge, the footprint is a third at the far ends and widens to two thirds as you move inward; the middle gives the center third
+- [x] Dragging back out of a zone hides the footprint, and releasing then doesn't snap
+- [x] Dragging a window across to the other display doesn't snap at the edge they share
+- [x] On a screen with another display beside it, the corners next to that display still snap to quarters (corners reach 60 pt along each edge, 140 pt beside a shared edge)
+- [x] Drag a snapped window away: it goes back to its earlier size under the cursor. Turning off "Restore window size when unsnapped" stops this
+- [x] Resizing a window from its edge or corner never snaps; selecting text by dragging never snaps
+- [x] ⌃⌥⌫ after a drag snap puts the window back where it was before
+- [x] Each picker's choice works; changes and all four switches survive a relaunch. "Snap windows by dragging" off stops all of it
+- [x] Haptic feedback (on a Force Touch trackpad) taps once per zone; Animate footprint slides it between zones
+- [x] Excluded apps and full-screen windows never snap
+- [x] With macOS edge tiling turned on, the Snap Areas tab shows the warning and its button opens Desktop & Dock
+- [x] Activity Monitor: 0% CPU while idle, and memory doesn't grow after 200 drags
