@@ -170,6 +170,22 @@ NOTES
     fail "publishing failed, but ${zip} is notarized; retry with ./scripts/release.sh --publish-only"
   fi
   rm -f "${notes}"
+  update_cask "${checksum}"
+}
+
+# Points the Homebrew cask at the release just published. Commit and push it afterwards.
+readonly cask="Casks/vibe-station.rb"
+
+update_cask() {
+  local checksum="$1"
+  [[ -f "${cask}" ]] || fail "${cask} not found; the release is published, but update the cask by hand"
+  sed -i '' -E \
+    -e "s/^(  version )\"[^\"]*\"/\1\"${version}\"/" \
+    -e "s/^(  sha256 )\"[0-9a-f]*\"/\1\"${checksum}\"/" \
+    "${cask}"
+  grep -q "version \"${version}\"" "${cask}" && grep -q "sha256 \"${checksum}\"" "${cask}" \
+    || fail "couldn't update ${cask}; set version ${version} and sha256 ${checksum} by hand"
+  echo "Updated ${cask} to ${version}. Commit and push it so 'brew upgrade' sees the release."
 }
 
 case "${mode}" in

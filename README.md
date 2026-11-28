@@ -20,6 +20,17 @@ All planned phases are done (see [docs/PLAN.md](docs/PLAN.md)). Desktop (Spaces)
 
 ## Install
 
+### With Homebrew
+
+```bash
+brew tap kengjin/vibe-station https://github.com/kengjin/vibe-station
+brew install --cask vibe-station
+```
+
+If Homebrew refuses to load the cask from an untrusted tap, run `brew trust kengjin/vibe-station` and install again. Then turn on Accessibility access (step 4 below). To update, run `brew upgrade --cask vibe-station`. `brew uninstall --zap --cask vibe-station` also removes saved layouts and settings.
+
+### By hand
+
 1. Download `VibeStation-<version>.zip` from the [latest release](https://github.com/kengjin/vibe-station/releases/latest) and unzip it.
 2. Move `VibeStation.app` to `/Applications`.
 3. Open it. It's signed with a Developer ID certificate and notarized by Apple, so it opens like any other app.
