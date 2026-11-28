@@ -4,6 +4,16 @@
 
 Vibe Station is a menu bar app for macOS. It recognises which set of monitors is connected (a named location), remembers the window layout for that location, and puts windows back where they were when you reconnect, launching any missing apps along the way.
 
+## Window management
+
+Vibe Station also moves the window you're working in:
+
+- **Keyboard shortcuts** for halves, quarters, thirds, maximize, center, resize, next/previous display and restore, starting from the ⌃⌥ set (⌃⌥← for the left half). Press a half again to step through ½, ⅔ and ⅓. Rebind or clear any of them in Settings ▸ Shortcuts.
+- **Move Window menu** in the menu bar, with every action, for when you don't remember a shortcut.
+- **Snap areas:** drag a window to a screen edge or corner and let go to snap it there. Choose what each edge and corner does in Settings ▸ Snap Areas. Turn off macOS's own "Drag windows to…" tiling in Desktop & Dock so the two don't fight.
+
+If you used another window-snapping app, quit it so its shortcuts don't clash.
+
 ## Status
 
 All planned phases are done (see [docs/PLAN.md](docs/PLAN.md)). Desktop (Spaces) support is experimental and off by default.

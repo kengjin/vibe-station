@@ -126,12 +126,21 @@ check_zip_matches_commit() {
     || fail "${zip} was built from another commit; rebuild without --publish-only"
 }
 
+# Optional "What's new" section for this version's release notes.
+readonly whats_new="docs/release-notes/${version}.md"
+
 publish() {
   local checksum notes
   checksum="$(shasum -a 256 "${zip}" | awk '{print $1}')"
   notes="$(mktemp)"
+  local changes=""
+  if [[ -f "${whats_new}" ]]; then
+    changes="$(printf '### What'"'"'s new\n%s\n\n' "$(cat "${whats_new}")")"
+  fi
   cat > "${notes}" <<NOTES
 Vibe Station ${version} for macOS 15+ on Apple silicon.
+
+${changes}
 
 **Keep the vibes of your workstation.** Vibe Station recognises which monitors are connected, remembers each location's window layout, and puts windows back (launching missing apps) when you reconnect.
 
