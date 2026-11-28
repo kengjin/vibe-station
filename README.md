@@ -24,10 +24,11 @@ All planned phases are done (see [docs/PLAN.md](docs/PLAN.md)). Desktop (Spaces)
 
 ```bash
 brew tap kengjin/vibe-station https://github.com/kengjin/vibe-station
+brew trust kengjin/vibe-station
 brew install --cask vibe-station
 ```
 
-If Homebrew refuses to load the cask from an untrusted tap, run `brew trust kengjin/vibe-station` and install again. Then turn on Accessibility access (step 4 below). To update, run `brew upgrade --cask vibe-station`. `brew uninstall --zap --cask vibe-station` also removes saved layouts and settings.
+`brew trust` is needed because Homebrew won't load casks from a third-party tap until you trust it. Then turn on Accessibility access (step 4 below). To update, run `brew upgrade --cask vibe-station`. `brew uninstall --zap --cask vibe-station` also removes saved layouts and settings.
 
 ### By hand
 
