@@ -63,6 +63,9 @@ swiftlint
 # Build, sign, notarize and check the release zip without publishing
 # (drop --dry-run to publish; needs a Developer ID certificate and a notarytool profile, see the script)
 ./scripts/release.sh --dry-run
+
+# If only the GitHub upload failed, publish the already-notarized zip without notarizing again
+./scripts/release.sh --publish-only
 ```
 
 ## Project layout
