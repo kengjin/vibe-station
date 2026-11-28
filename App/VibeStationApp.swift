@@ -5,18 +5,18 @@ import VibeCore
 @MainActor
 struct VibeStationApp: App {
     @State private var coordinator: AppCoordinator
-    /// Kept for the app's lifetime: the hot-key handler points at it.
-    @State private var hotKeys: GlobalHotKeys
+    /// Kept for the app's lifetime: the shortcut handlers point at it weakly.
+    @State private var windowActions: WindowActionRunner
     @State private var loginItem = LoginItemModel(service: SMLoginItemService())
 
     init() {
         let coordinator = AppCoordinator.live()
         // Start at launch, even if the menu is never opened. `start()` is idempotent.
         coordinator.start()
-        let hotKeys = GlobalHotKeys()
-        LayoutActions.registerHotKeys(hotKeys, for: coordinator)
+        let windowActions = WindowActionRunner(coordinator: coordinator)
+        WindowShortcuts.register(runner: windowActions, coordinator: coordinator)
         _coordinator = State(initialValue: coordinator)
-        _hotKeys = State(initialValue: hotKeys)
+        _windowActions = State(initialValue: windowActions)
     }
 
     /// Extra space between the menu-bar icon and the location name. The status item
@@ -25,7 +25,7 @@ struct VibeStationApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(coordinator: coordinator)
+            MenuContent(coordinator: coordinator, windowActions: windowActions)
         } label: {
             Label {
                 Text(Self.iconGap + coordinator.menuStatus.title)

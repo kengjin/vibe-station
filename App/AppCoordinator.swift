@@ -187,6 +187,11 @@ final class AppCoordinator {
         accessibility.request()
     }
 
+    /// Window shortcuts run only on stable displays and never during a restore.
+    var canRunWindowActions: Bool {
+        isAccessibilityGranted && tracker.isAutoSaveAllowed && !isRestoring
+    }
+
     var canSaveLayout: Bool {
         isAccessibilityGranted && tracker.currentLocation != nil && !isSaving
     }

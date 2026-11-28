@@ -1,4 +1,3 @@
-import Carbon.HIToolbox
 import Testing
 @testable import VibeStation
 
@@ -29,19 +28,5 @@ struct AdapterLifecycleTests {
         accessibility?.start()
         accessibility = nil
         #expect(display == nil && windows == nil && spaces == nil && accessibility == nil)
-    }
-
-    @Test("hot keys unregister when released, so the same shortcut can be registered again")
-    func hotKeysTearDown() {
-        // An unusual combination nobody else uses: ⌃⌥⇧⌘F19.
-        let shortcut = GlobalHotKeys.Shortcut(
-            keyCode: kVK_F19, modifiers: controlKey | optionKey | shiftKey | cmdKey
-        )
-        var first: GlobalHotKeys? = GlobalHotKeys()
-        #expect(first?.register(shortcut) {} == true)
-        first = nil
-        let second = GlobalHotKeys()
-        #expect(second.register(shortcut) {})
-        second.stop()
     }
 }

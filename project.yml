@@ -25,6 +25,9 @@ configFiles:
 packages:
   VibeCore:
     path: Packages/VibeCore
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    exactVersion: 3.1.0
 
 targets:
   VibeStation:
@@ -35,6 +38,7 @@ targets:
       - Sources/MacAdapters
     dependencies:
       - package: VibeCore
+      - package: KeyboardShortcuts
     info:
       path: App/Info.plist
       properties:
@@ -66,6 +70,7 @@ targets:
     dependencies:
       - target: VibeStation
       - package: VibeCore
+      - package: KeyboardShortcuts
     settings:
       base:
         BUNDLE_LOADER: "$(TEST_HOST)"

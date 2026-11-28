@@ -1,8 +1,23 @@
 import SwiftUI
 import VibeCore
 
-/// The Settings window (⌘, from the menu).
+/// The Settings window (⌘, from the menu): one tab per area.
 struct SettingsView: View {
+    let coordinator: AppCoordinator
+    let loginItem: LoginItemModel
+
+    var body: some View {
+        TabView {
+            GeneralSettingsView(coordinator: coordinator, loginItem: loginItem)
+                .tabItem { Label("General", systemImage: "gearshape") }
+            ShortcutsSettingsView()
+                .tabItem { Label("Shortcuts", systemImage: "command.square") }
+        }
+    }
+}
+
+/// The General tab: layouts, desktops, excluded apps and data.
+struct GeneralSettingsView: View {
     let coordinator: AppCoordinator
     let loginItem: LoginItemModel
 

@@ -14,9 +14,7 @@ A lightweight macOS menu bar app for Apple silicon. It recognises which set of m
 | Multi-window apps | Match on window title first, then fall back to window order |
 | Distribution | Personal use, signed with your own Apple Development certificate |
 | v1 extras | Launch at login, list of excluded apps, Spaces (experimental), export/import |
-
-### Why Swift and not Rust
-Every hard part is an Apple framework: Accessibility (`AXUIElement`), CoreGraphics display APIs, `NSWorkspace`, `SMAppService` and the menu bar. Swift calls them directly. Rust would add an `objc2`/FFI layer and give no extra speed, because the app is event-driven and idles at about 0% CPU. Target footprint: **under 30 MB memory, 0% CPU at idle, no polling.**
+| Window management | Keyboard shortcuts and drag-to-snap areas for the focused window (phases 9–10); shortcuts via the `KeyboardShortcuts` package |
 
 ---
 
@@ -186,6 +184,8 @@ Each phase ends with something working. Work is test-first (Swift Testing) for V
 | 6 | **Extras** | Launch at login, excluded apps, export/import, settings window | All four work and survive a restart | Haiku: export/import, login item · Sonnet: settings UI |
 | 7 | **Spaces (exp.)** | SpacesBridge read + best-effort move, toggle off by default | Windows on Space 2 go back to Space 2, or are reported as not moved | Opus |
 | 8 | **Hardening** | Sleep/wake, clamshell, docks with daisy-chained monitors, identical monitors, apps that ignore AX | Edge-case checklist passes; memory under 30 MB after 24 h | Sonnet · Opus final review |
+| 9 | **Window shortcuts** | `WindowAction` + `SnapCalculator` in VibeCore, focused-window adapter, KeyboardShortcuts recorder, Settings tabs, repeat-press cycling | Every action in [Phase 9](#phase-9-window-shortcuts) moves the focused window within ±2 pt on two displays; shortcuts can be rebound and cleared and survive a restart | Sonnet: calculator, adapter, UI · Opus: cycling and history |
+| 10 | **Snap areas** | Drag-to-snap with 8 configurable zones, footprint overlay, restore size when unsnapped, haptics | Dragging to each zone shows the footprint and snaps on release; unsnapping restores the old size; idle CPU stays at 0% | Opus: drag state machine · Sonnet: overlay, settings tab |
 
 ### Phase H: repo hygiene
 This runs before any app code, so the first real commit already has clean tooling.
@@ -235,6 +235,88 @@ This runs before any app code, so the first real commit already has clean toolin
 9. **README:** what the app does, requirements (macOS 15, Apple silicon, Accessibility permission), `./scripts/bootstrap.sh`, and build/test commands.
 
 **Test for Phase H:** on a fresh clone run `bootstrap.sh`, then `git status` must be clean. Stage a file that breaks a lint rule and check that the commit is blocked. Stage a fake `AKIA…` key and check that gitleaks blocks it. Then commit with `chore: repo hygiene and tooling` and push to `main`.
+
+## Window management (phases 9–10)
+
+Vibe Station already moves windows for restores. Phases 9 and 10 let you move the **focused window** by hand: with a keyboard shortcut, or by dragging it to a screen edge or corner. The aim is to replace a separate window-snapping utility, so the defaults match the familiar ⌃⌥ layout and the drag zones match common expectations. Icons, names and the settings layout are our own.
+
+Decisions taken:
+- **Scope:** every action below, including thirds and repeat-press cycling.
+- **Defaults:** shortcuts are bound out of the box (table below). If another app already holds a combo, registration fails and the recorder shows it as unavailable; quit the other utility after switching.
+- **Recorder and registration:** the [`KeyboardShortcuts`](https://github.com/sindresorhus/KeyboardShortcuts) Swift package (MIT). It gives a recorder view, `UserDefaults` storage, conflict warnings and Carbon registration (no Input Monitoring permission). It replaces `GlobalHotKeys.swift`, and Save/Restore layout move onto it too, so they become rebindable. Pin an exact release in `project.yml` and keep `Package.resolved` tracked. It is used only by the app target, never by VibeCore.
+
+### Shared building blocks (VibeCore, pure Swift)
+| Piece | What it does |
+|---|---|
+| `Model/WindowAction.swift` | Enum of every action: halves (left, right, top, bottom, center), quarters, thirds (first, center, last, first two, last two), maximize, almost maximize, maximize height, smaller, larger, center, restore, next display, previous display. `Codable` with stable raw values for settings. |
+| `Geometry/SnapCalculator.swift` | `target(for:window:screen:screens:cycle:) -> Rect?`. Takes the window frame and the screen's **visible** frame (menu bar and Dock excluded), both in AX top-left coordinates, and returns the new frame. All tuning lives in a `SnapMetrics` value: almost-maximize 90%, resize step 30 pt, minimum size 200×150 pt, gap 0. |
+| `Geometry/SnapCycle.swift` | Repeat-press cycling. If the same action hits the same window again and the window still has the frame we gave it (±2 pt), step the fraction **½ → ⅔ → ⅓ → ½**. Applies to the four halves and the four quarters (width only). Any other action, window or a manual move resets it. |
+| `Matching/FrameHistory.swift` | Immutable, bounded (100 windows, oldest dropped) map of window ID → pre-action frame and last snapped frame. Feeds **Restore** (⌃⌥⌫) and phase 10's "restore size when unsnapped". |
+| Display order | Next/previous display orders screens left→right, then top→bottom, keeps the window's position relative to the screen (reusing `LayoutGeometry`), and clamps it to fit. Wraps around. |
+
+Behaviour rules the tests pin down:
+- Make smaller/larger keep any edge that touches a screen edge anchored, and stop at the minimum size or the visible frame.
+- Center and next/previous display only move; every other action also resizes. A non-resizable window is moved to the target's origin (centred in the target for center actions).
+- Apps with a minimum size can end up larger than asked. After applying, read the frame back; for right- and bottom-anchored targets, shift the window so its far edge lands on the screen edge.
+
+### Phase 9: window shortcuts
+**New port and adapters**
+- `Ports/FocusedWindowControlling.swift`: `focusedWindow() throws(WindowReadError) -> FocusedWindow?` (window ID, bundle ID, frame, isResizable) and `setFrame(_:for:) -> MoveOutcome`. Blocking, so callers run it off the main actor.
+- `Ports/ScreenAreaProviding.swift`: `[ScreenArea]` with `frame` and `visibleFrame` in AX coordinates. Kept apart from `DisplayInfo`, which is part of stored location data.
+- `MacAdapters/AXFocusedWindowController.swift`: reads `kAXFocusedApplicationAttribute` → `kAXFocusedWindowAttribute` from the system-wide element, gets the window ID with `_AXUIElementGetWindow` (already looked up in `PrivateSpacesAPI`), and sets the frame with the size → position → size pass from `AXRestoreSession` (move that helper into a shared file rather than copying it), including the `AXEnhancedUserInterface` toggle.
+- `MacAdapters/NSScreenAreaProvider.swift`: `NSScreen.screens` converted to AX coordinates.
+
+**App**
+- `App/WindowShortcuts.swift`: one `KeyboardShortcuts.Name` per action, with the defaults below; save/restore layout names too. `GlobalHotKeys.swift` is deleted.
+- `App/WindowActionRunner.swift` (`@MainActor`): shortcut → read focused window and screens off the main actor → `SnapCalculator` → apply → update `FrameHistory` and `SnapCycle`. Does nothing for excluded apps, full-screen windows, while displays are reconfiguring, or while a restore is running. Without Accessibility it shows the existing onboarding.
+- **Move Window menu** (`App/WindowActionsMenu.swift`): a submenu in the menu bar menu with every action, its glyph and its current shortcut, for when a shortcut is unknown or taken. The menu doesn't activate Vibe Station, so it acts on the app you were using.
+- Auto-save needs no change: a snapped window fires the existing AXObserver, so the location's layout picks it up.
+- **Settings becomes tabbed** (`TabView` in the Settings scene): **General** (today's sections), **Shortcuts**, **Snap Areas** (phase 10). The Shortcuts tab is a two-column grid: label, a small glyph, and a `KeyboardShortcuts.Recorder` with a clear button. Glyphs are drawn by running `SnapCalculator` on a unit screen, so they can never disagree with the real result. A "Restore defaults" button resets every binding.
+
+**Default bindings** (⌃⌥ = Control-Option)
+| Action | Keys | Action | Keys |
+|---|---|---|---|
+| Left / right half | ⌃⌥← / ⌃⌥→ | Maximize | ⌃⌥↩ |
+| Top / bottom half | ⌃⌥↑ / ⌃⌥↓ | Almost maximize | none |
+| Center half | none | Maximize height | ⌃⌥⇧↑ |
+| Top left / top right | ⌃⌥U / ⌃⌥I | Make smaller / larger | ⌃⌥- / ⌃⌥= |
+| Bottom left / bottom right | ⌃⌥J / ⌃⌥K | Center | ⌃⌥C |
+| First / center / last third | ⌃⌥D / ⌃⌥F / ⌃⌥G | Restore | ⌃⌥⌫ |
+| First / last two thirds | ⌃⌥E / ⌃⌥T | Next / previous display | ⌃⌥⌘→ / ⌃⌥⌘← |
+| Save / restore layout | ⌃⌥⌘S / ⌃⌥⌘R | | |
+
+**Tests first:** `SnapCalculatorTests` (every action on a single screen, a screen with an offset menu bar and Dock, a screen above and left of the main one, odd sizes and rounding), `SnapCycleTests`, `FrameHistoryTests` (bounded, immutable), display-order tests. App tests for the runner with fake ports (excluded app, no focused window, reconfiguring, permission missing).
+
+**Manual (`docs/TESTING.md`, Phase 9):** each default shortcut on Finder, Safari, Terminal, VS Code and an Electron app on two displays; press Left Half three times to see ½ → ⅔ → ⅓; Restore after a snap; rebind and clear a shortcut and relaunch; with another snapping utility running, the clashing combo shows as unavailable.
+
+### Phase 10: snap areas (drag to snap)
+**VibeCore**
+- `Model/SnapZone.swift`: 8 zones (four corners, top, bottom, left, right edges). `SnapZoneAction`: none, a single `WindowAction`, or a compound: **"half, top/bottom half near corners"** (left/right edges: the side half, but the top or bottom half when the cursor is within the corner band of that edge) and **"thirds, drag toward center"** (bottom edge: the third under the cursor; moving inward from an outer third widens it to two thirds).
+- `Model/SnapAreaConfig.swift`: zone → action map plus the four toggles. Defaults: corners → quarters, top → maximize, left/right → the half compound, bottom → the thirds compound. Validated when loaded from `UserDefaults` (unknown values fall back to defaults).
+- `Geometry/SnapZoneResolver.swift`: cursor + screen frame + `SnapMetrics` (edge margin 5 pt, corner size 20 pt, corner band 1/6 of the edge) → zone → resolved `WindowAction`.
+- `State/DragSnapSession.swift`: pure state machine. Events: `mouseDown(windowID, frame)`, `dragged(cursor, windowFrame?)`, `mouseUp`. Outputs: `showFootprint(Rect)`, `hideFootprint`, `apply(WindowAction)`, `restoreSize(Rect)`. It treats a drag as a **move** only when the window's origin changes and its size does not (resizes are ignored), and does unsnap restore on the first move of a window whose frame still equals its last snapped frame in `FrameHistory`, keeping the cursor at the same relative spot on the title bar.
+
+**Adapters**
+- `MacAdapters/MouseDragMonitor.swift`: `NSEvent.addGlobalMonitorForEvents` for left mouse down / dragged / up, installed only while snapping is on. Drag events only arrive during a drag, so there is still no polling. It reads the window under the cursor with `AXUIElementCopyElementAtPosition` on mouse-down, and re-reads its frame only until the drag is confirmed as a move (at most a few reads), then works from the cursor alone. It recalculates only when the zone changes.
+- `MacAdapters/FootprintOverlay.swift`: one reused borderless, non-activating `NSPanel` that ignores the mouse, sits above normal windows, and shows a translucent rounded rect. Animates between frames when "Animate footprint" is on.
+- Haptics: `NSHapticFeedbackManager` `.alignment` when entering a zone, if enabled.
+
+**Snap Areas tab:** the four toggles (snap by dragging, restore size when unsnapped, haptic feedback, animate footprint) and a 3×3 grid of pickers around a screen preview (our own drawing: rounded rect with the desktop picture from `NSWorkspace.desktopImageURL`, gradient fallback). Each picker lists None, the compounds and every `WindowAction`.
+
+**macOS tiling clash:** macOS 15's own "Drag windows to screen edges to tile" (Desktop & Dock) fights drag-to-snap. Read `com.apple.WindowManager` `EnableTilingByEdgeDrag`; when it's on, show a note in the tab with a button that opens Desktop & Dock settings. We never change that setting ourselves.
+
+**Tests first:** `SnapZoneResolverTests` (every zone, corner bands, thirds-toward-center, multi-screen with screens above/left, cursor exactly on the boundary), `DragSnapSessionTests` (move vs resize, cancel by dragging back out, unsnap restore once, mouse-up without a zone), `SnapAreaConfigTests` (round-trip, bad stored values).
+
+**Manual (`docs/TESTING.md`, Phase 10):** drag to each of the 8 zones on both displays; footprint appears and snaps on release; drag back out cancels; unsnapping restores size; resizing from a corner never snaps; each toggle works and survives a restart; Activity Monitor shows 0% CPU idle and no change in memory after 200 drags; the macOS tiling note appears when that setting is on.
+
+### Risks specific to phases 9–10
+| Risk | Mitigation |
+|---|---|
+| Another snapping utility holds the same shortcuts or also snaps on drag | Recorder shows the clash; README and the Snap Areas tab tell you to turn the other one off |
+| macOS's built-in edge tiling fights ours | Detect the setting and point to it (above) |
+| Apps that resize slowly or animate (Electron, Chrome) | Reuse the restore pass's `AXEnhancedUserInterface` toggle and read-back; one second attempt |
+| The global mouse monitor costs CPU while dragging | Work only on zone changes; no AX reads after the drag is confirmed; no timers |
+| The new dependency breaks a Swift or macOS update | Exact pinned version; it only touches the app target and can be swapped for our own recorder |
 
 ## Execution workflow
 
@@ -292,6 +374,5 @@ Rough effort: phases 0–4 (the core value) about 1–2 weeks of evenings; 5–6
 | Window titles change (documents, tabs) | Fuzzy title match, then order fallback |
 
 ## Open items for later
-- Global hotkey to re-apply the layout
 - Per-location "launch these apps" list, separate from the remembered layout
 - Wi-Fi network as an extra signal to tell locations apart

@@ -43,6 +43,18 @@ extension AXUIElement {
         return size
     }
 
+    /// Reads a single element, e.g. the focused window.
+    func element(_ attribute: String) -> AXUIElement? {
+        guard let raw = try? value(attribute), CFGetTypeID(raw) == AXUIElementGetTypeID() else { return nil }
+        return unsafeDowncast(raw, to: AXUIElement.self)
+    }
+
+    /// Whether the attribute can be written, e.g. whether a window can be resized.
+    func isSettable(_ attribute: String) -> Bool {
+        var settable = DarwinBoolean(false)
+        return AXUIElementIsAttributeSettable(self, attribute as CFString, &settable) == .success && settable.boolValue
+    }
+
     /// Reads an array of elements, e.g. an app's windows.
     func elements(_ attribute: String) throws(AXReadFailure) -> [AXUIElement] {
         let raw = try value(attribute)

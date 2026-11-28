@@ -1,10 +1,12 @@
 import AppKit
+import KeyboardShortcuts
 import os
 import SwiftUI
 import VibeCore
 
 struct MenuContent: View {
     let coordinator: AppCoordinator
+    let windowActions: WindowActionRunner
 
     var body: some View {
         Text(coordinator.menuStatus.title)
@@ -22,6 +24,7 @@ struct MenuContent: View {
             }
         }
         LocationsMenu(coordinator: coordinator)
+        WindowActionsMenu(coordinator: coordinator, runner: windowActions)
         if let error = coordinator.lastError {
             Divider()
             Text("⚠︎ \(error)")
@@ -48,10 +51,10 @@ struct MenuContent: View {
                 .disabled(true)
         }
         Button("Save Layout Now") { LayoutActions.save(coordinator) }
-            .globalShortcut("s")
+            .globalKeyboardShortcut(.saveLayout)
             .disabled(!coordinator.canSaveLayout)
         Button("Restore Layout") { LayoutActions.restore(coordinator) }
-            .globalShortcut("r")
+            .globalKeyboardShortcut(.restoreLayout)
             .disabled(!coordinator.canRestoreLayout)
         if coordinator.currentLocationName == nil {
             Text("Name this location to save its layout")

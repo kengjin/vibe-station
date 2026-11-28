@@ -161,3 +161,21 @@ Watch the log: `/usr/bin/log stream --predicate 'subsystem == "dev.vibestation.V
 - [ ] Start a restore that launches an app, and unplug and replug the monitor while it runs: one restore finishes, then the reconnect restore runs (the log never shows two "Restore finished" lines at the same moment)
 - [ ] Quit Vibe Station, edit `locations.json` and give one window `"width" : -5`, then relaunch: the location still loads, and a restore says "1 window skipped (damaged saved position)" while the other windows restore
 - [ ] Quit Vibe Station, replace `locations.json` with `not json`, then relaunch: the menu says the file was kept as `locations.json.unreadable-<date>`, and that file still holds `not json` after you name a location
+
+## Phase 9: Window shortcuts
+
+Setup: quit any other window-snapping utility, so the ⌃⌥ shortcuts are free. Two displays where possible. Watch the log (`category == "WindowActions"`).
+
+- [x] Each default shortcut moves the focused window on Finder, Safari, Terminal, VS Code and an Electron app (e.g. Slack): halves ⌃⌥←→↑↓, quarters ⌃⌥U/I/J/K, thirds ⌃⌥D/F/G/E/T, maximize ⌃⌥↩, maximize height ⌃⌥⇧↑, smaller/larger ⌃⌥-/=, center ⌃⌥C
+- [x] Windows stay clear of the menu bar and the Dock, on both displays
+- [x] Press ⌃⌥← three times: the window covers ½, then ⅔, then ⅓ of the screen; a fourth press goes back to ½. Moving the window by hand in between starts again at ½
+- [x] ⌃⌥⌫ after a few snaps puts the window back where it was before the first one; pressing it again does nothing
+- [x] ⌃⌥⌘→ and ⌃⌥⌘← move the window to the next and previous display, keeping its relative place, and wrap around
+- [x] A fixed-size window (e.g. System Settings) moves to the right edge on ⌃⌥→ without resizing; ⌃⌥= does nothing
+- [x] An app with a minimum width (e.g. Xcode) on ⌃⌥G (last third) ends up against the right edge, not hanging off it
+- [x] Full-screen windows and excluded apps aren't moved
+- [x] Settings ▸ Shortcuts lists every action with a glyph that matches what it does. Record a new shortcut, clear one and relaunch: both changes stuck, and the menu shows the new Save/Restore shortcuts
+- [x] Recording a combination another app uses shows a warning; Restore Defaults brings every default back
+- [x] With another snapping utility running first, its clashing shortcuts don't fire Vibe Station's actions, and nothing crashes
+- [x] After a snap, auto-save picks up the new frame (the log shows "Auto-saved" about 2 s later)
+- [x] Menu ▸ Move Window lists every action with its picture and current shortcut. Clicking one moves the window of the app you were using (not Vibe Station's), and a rebound shortcut shows up there after reopening the menu
