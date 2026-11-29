@@ -31,7 +31,7 @@ struct MenuContent: View {
                 .disabled(true)
         }
         Divider()
-        Text("\(VibeCore.appName) \(VibeCore.version)")
+        Text("\(VibeCore.appName) \(AppVersion.current)")
             .disabled(true)
         Divider()
         SettingsButton()

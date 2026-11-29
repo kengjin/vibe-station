@@ -20,6 +20,7 @@ struct ExcludedAppsTests {
             repository: repository,
             windowProvider: FakeWindowProvider(windows),
             preferences: Preferences(storage: storage),
+            accessibility: FakeAccessibility(),
             startObserving: false
         )
         coordinator.start()
@@ -67,6 +68,7 @@ struct ExportImportTests {
             displayProvider: FakeDisplayProvider(displays),
             repository: repository,
             preferences: Preferences(storage: InMemoryPreferenceStorage()),
+            accessibility: FakeAccessibility(),
             startObserving: false
         )
         coordinator.start()

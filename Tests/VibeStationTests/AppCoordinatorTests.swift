@@ -16,6 +16,7 @@ struct AppCoordinatorTests {
         let coordinator = AppCoordinator(
             displayProvider: provider,
             repository: repository,
+            accessibility: FakeAccessibility(),
             settleDelay: settle,
             startObserving: false
         )

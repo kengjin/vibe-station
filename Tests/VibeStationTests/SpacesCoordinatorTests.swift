@@ -40,6 +40,7 @@ struct SpacesCoordinatorTests {
             catchUpDelay: .milliseconds(1),
             preferences: Preferences(storage: InMemoryPreferenceStorage()),
             secondPassDelay: .milliseconds(1),
+            accessibility: FakeAccessibility(),
             settleDelay: .seconds(60),
             startObserving: false
         )

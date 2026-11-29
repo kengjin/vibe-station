@@ -146,9 +146,8 @@ struct MenuBarStatusTests {
         #expect(MenuBarStatus.known(name: "Office").needsName == false)
     }
 
-    @Test("version is non-empty")
-    func versionIsNonEmpty() {
-        #expect(!VibeCore.version.isEmpty)
+    @Test("app name is set")
+    func appNameIsSet() {
         #expect(VibeCore.appName == "Vibe Station")
     }
 }

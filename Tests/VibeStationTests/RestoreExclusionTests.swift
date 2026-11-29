@@ -30,6 +30,7 @@ struct RestoreExclusionTests {
             appLauncher: launcher,
             preferences: Preferences(storage: InMemoryPreferenceStorage()),
             secondPassDelay: .milliseconds(1),
+            accessibility: FakeAccessibility(),
             settleDelay: .seconds(60),
             startObserving: false
         )

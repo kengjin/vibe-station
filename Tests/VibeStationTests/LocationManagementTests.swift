@@ -26,6 +26,7 @@ struct LocationManagementTests {
             displayProvider: FakeDisplayProvider(officeDisplays),
             repository: repository,
             preferences: Preferences(storage: InMemoryPreferenceStorage()),
+            accessibility: FakeAccessibility(),
             startObserving: false
         )
         coordinator.start()
