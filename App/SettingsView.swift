@@ -5,11 +5,12 @@ import VibeCore
 struct SettingsView: View {
     let coordinator: AppCoordinator
     let loginItem: LoginItemModel
+    let updates: UpdatesModel
     let snapAreas: SnapAreasModel
 
     var body: some View {
         TabView {
-            GeneralSettingsView(coordinator: coordinator, loginItem: loginItem)
+            GeneralSettingsView(coordinator: coordinator, loginItem: loginItem, updates: updates)
                 .tabItem { Label("General", systemImage: "gearshape") }
             ShortcutsSettingsView()
                 .tabItem { Label("Shortcuts", systemImage: "command.square") }
@@ -23,6 +24,7 @@ struct SettingsView: View {
 struct GeneralSettingsView: View {
     let coordinator: AppCoordinator
     let loginItem: LoginItemModel
+    let updates: UpdatesModel
 
     var body: some View {
         Form {
@@ -32,6 +34,7 @@ struct GeneralSettingsView: View {
                     Caption(message)
                 }
             }
+            UpdatesSection(model: updates)
             Section("Layouts") {
                 Toggle("Save layout automatically", isOn: autoSaveBinding)
                 Caption(

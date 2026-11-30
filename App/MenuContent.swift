@@ -7,6 +7,7 @@ import VibeCore
 struct MenuContent: View {
     let coordinator: AppCoordinator
     let windowActions: WindowActionRunner
+    let updates: UpdatesModel
 
     var body: some View {
         Text(coordinator.menuStatus.title)
@@ -33,6 +34,10 @@ struct MenuContent: View {
         Divider()
         Text("\(VibeCore.appName) \(AppVersion.current)")
             .disabled(true)
+        if updates.isAvailable {
+            Button(updates.menuTitle) { updates.checkNow() }
+                .disabled(!updates.canCheck)
+        }
         Divider()
         SettingsButton()
         Button("Quit \(VibeCore.appName)") {

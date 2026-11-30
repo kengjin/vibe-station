@@ -32,7 +32,7 @@ brew trust kengjin/vibe-station
 brew install --cask vibe-station
 ```
 
-`brew trust` is needed because Homebrew won't load casks from a third-party tap until you trust it. Then turn on Accessibility access (step 4 below). To update, run `brew upgrade --cask vibe-station`. `brew uninstall --zap --cask vibe-station` also removes saved layouts and settings.
+`brew trust` is needed because Homebrew won't load casks from a third-party tap until you trust it. Then turn on Accessibility access (step 4 below). Vibe Station updates itself from then on (see below). `brew uninstall --zap --cask vibe-station` also removes saved layouts and settings.
 
 ### By hand
 
@@ -44,7 +44,9 @@ brew install --cask vibe-station
 
 Release 0.1.0 wasn't notarized: if you have it, macOS asks you to approve it under Privacy & Security ▸ Open Anyway. 0.1.1 and later don't need that.
 
-To update, quit Vibe Station and replace the app with the one from a newer release. Accessibility access carries over.
+### Updates
+
+From version 0.4.0, Vibe Station checks for new versions once a day and offers to install them; choose **Check for Updates…** in the menu to check now, or turn automatic checks off in Settings ▸ General ▸ Updates. Updates are signed and verified before they're installed, and Accessibility access carries over. Versions before 0.4.0 can't update themselves: replace the app once by hand (or with `brew upgrade --cask vibe-station`).
 
 ## Requirements
 
@@ -115,4 +117,4 @@ desktops (macOS blocks that for normal apps).
 
 ## Privacy
 
-All data stays local. Layouts are stored only in `~/Library/Application Support/VibeStation`. Nothing is sent over the network.
+All data stays local. Layouts are stored only in `~/Library/Application Support/VibeStation`. The only network request is the update check, which downloads the update feed from GitHub; it sends no information about you or your Mac, and you can turn it off in Settings.

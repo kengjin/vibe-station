@@ -2,14 +2,19 @@
 # Builds Vibe Station signed with your Developer ID certificate, notarizes and
 # staples it, packs it into a signed and notarized disk image, checks both with
 # Gatekeeper, and publishes the image as a GitHub release tagged v<MARKETING_VERSION>
-# from project.yml.
+# from project.yml, along with appcast.xml, the feed Sparkle reads to update installed copies.
 #
 # Needs, once per Mac:
 #   - a "Developer ID Application" certificate in the login keychain
 #     (the team comes from DEVELOPMENT_TEAM in Config/Local.xcconfig);
 #   - a notarytool keychain profile, created with
 #       xcrun notarytool store-credentials "vibe-station-notary" --apple-id <email> --team-id <team>
-#     (override the name with NOTARY_PROFILE=...).
+#     (override the name with NOTARY_PROFILE=...);
+#   - Sparkle's EdDSA key pair, made with Sparkle's generate_keys (it lands in the
+#     package checkout after a build: SourcePackages/artifacts/sparkle/Sparkle/bin). The
+#     private key stays in the login keychain; back it up with `generate_keys -x <file>`,
+#     since losing it strands every installed copy. Put the public key it prints in
+#     SPARKLE_PUBLIC_KEY in project.yml.
 #
 # Usage: ./scripts/release.sh [--dry-run | --publish-only]
 #   (none)          build, sign, notarize, check, then publish
@@ -25,6 +30,10 @@ readonly dist="build/dist"
 readonly app="${derived}/Build/Products/Release/VibeStation.app"
 readonly signing_identity="Developer ID Application"
 readonly notary_profile="${NOTARY_PROFILE:-vibe-station-notary}"
+readonly sparkle_bin="${derived}/SourcePackages/artifacts/sparkle/Sparkle/bin"
+readonly appcast="${dist}/appcast.xml"
+minimum_macos="$(awk '/macOS:/ && !found++ {gsub(/"/, "", $2); print $2}' project.yml)"
+readonly minimum_macos
 
 fail() {
   echo "error: $*" >&2
@@ -42,6 +51,7 @@ esac
 version="$(awk '/MARKETING_VERSION:/ && !found++ {print $2}' project.yml)"
 [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "couldn't read a version like 1.2.3 from project.yml (got '${version}')"
 readonly tag="v${version}"
+[[ "${minimum_macos}" =~ ^[0-9]+(\.[0-9]+)*$ ]] || fail "couldn't read the macOS deployment target from project.yml (got '${minimum_macos}')"
 readonly dmg="${dist}/VibeStation-${version}.dmg"
 # The commit the disk image was built from, so --publish-only can't publish a stale build.
 readonly dmg_commit_file="${dmg}.commit"
@@ -63,11 +73,38 @@ read_team() {
   echo "${team}"
 }
 
+# The Sparkle public key the app is built with, from project.yml.
+sparkle_public_key() {
+  awk '/SPARKLE_PUBLIC_KEY:/ && !found++ {gsub(/"/, "", $2); print $2}' project.yml
+}
+
+# Fetches the Swift packages (and with them Sparkle's command-line tools) into the release
+# build folder, without building.
+resolve_packages() {
+  xcodegen generate --quiet
+  xcodebuild -resolvePackageDependencies -scheme VibeStation -derivedDataPath "${derived}" -quiet
+  [[ -x "${sparkle_bin}/sign_update" ]] || fail "Sparkle's tools aren't in ${sparkle_bin}"
+}
+
+# The release must be signed with the private half of the key the app trusts, or no
+# installed copy will accept it.
+check_sparkle_key() {
+  local expected actual
+  expected="$(sparkle_public_key)"
+  [[ -n "${expected}" ]] || fail "set SPARKLE_PUBLIC_KEY in project.yml; see the header of this script"
+  actual="$("${sparkle_bin}/generate_keys" -p 2>/dev/null)" \
+    || fail "no Sparkle private key in the login keychain; see the header of this script"
+  [[ "${actual}" == "${expected}" ]] \
+    || fail "the Sparkle key in the keychain doesn't match SPARKLE_PUBLIC_KEY in project.yml"
+}
+
 check_signing_setup() {
   security find-identity -v -p codesigning | grep -q "\"${signing_identity}: " \
     || fail "no ${signing_identity} certificate in the keychain"
   xcrun notarytool history --keychain-profile "${notary_profile}" >/dev/null 2>&1 \
     || fail "notarytool profile '${notary_profile}' is missing or can't sign in; see the header of this script"
+  resolve_packages
+  check_sparkle_key
 }
 
 # The full name of the certificate that signed the app, e.g. "Developer ID Application: Name (TEAM)".
@@ -82,7 +119,8 @@ build_and_sign() {
   local team
   team="$(read_team)"
   xcodegen generate --quiet
-  rm -rf "${derived}" "${dist}"
+  # Keeps the fetched packages (and Sparkle's tools) from resolve_packages.
+  rm -rf "${derived}/Build" "${dist}"
   xcodebuild -scheme VibeStation -configuration Release \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "${derived}" \
     CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="${signing_identity}" DEVELOPMENT_TEAM="${team}" \
@@ -95,6 +133,11 @@ build_and_sign() {
   if codesign -d --entitlements - --xml "${app}" 2>/dev/null | grep -q "get-task-allow"; then
     fail "the app has the get-task-allow entitlement, which notarization rejects"
   fi
+  local sparkle_signer
+  sparkle_signer="$(codesign -dvv "${app}/Contents/Frameworks/Sparkle.framework" 2>&1 \
+    | awk -F= '/^Authority=/ && !found++ {print $2}')"
+  [[ "${sparkle_signer}" == "${signer}" ]] \
+    || fail "Sparkle.framework is signed by '${sparkle_signer:-ad-hoc}', not '${signer}'"
   echo "Signed by:  ${signer}"
 }
 
@@ -146,6 +189,10 @@ verify_packaged_app() {
   local packaged_version
   packaged_version="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "${packaged}/Contents/Info.plist")"
   [[ "${packaged_version}" == "${version}" ]] || fail "the disk image holds version ${packaged_version}, expected ${version}"
+  local packaged_key
+  packaged_key="$(/usr/libexec/PlistBuddy -c "Print SUPublicEDKey" "${packaged}/Contents/Info.plist" 2>/dev/null || true)"
+  [[ -n "${packaged_key}" && "${packaged_key}" == "$(sparkle_public_key)" ]] \
+    || fail "the app in the disk image doesn't carry SPARKLE_PUBLIC_KEY, so it couldn't update itself"
   xcrun stapler validate "${packaged}" >/dev/null || fail "the app in the disk image has no stapled notarization"
   local assessment
   assessment="$(spctl --assess --type execute -vv "${packaged}" 2>&1)"
@@ -186,8 +233,58 @@ check_dmg_matches_commit() {
 # Optional "What's new" section for this version's release notes.
 readonly whats_new="docs/release-notes/${version}.md"
 
+# The "What's new" notes as simple HTML for Sparkle's update window: "- " lines become a
+# list and **text** becomes bold. Everything else is escaped.
+whats_new_html() {
+  if [[ ! -f "${whats_new}" ]]; then
+    echo "<p>Bug fixes and improvements.</p>"
+    return
+  fi
+  echo "<ul>"
+  sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' \
+    -e 's/\*\*\([^*]*\)\*\*/<b>\1<\/b>/g' \
+    -e '/^- /!d' -e 's/^- \(.*\)$/<li>\1<\/li>/' "${whats_new}"
+  echo "</ul>"
+}
+
+# Writes appcast.xml: one item for this release, with the disk image's EdDSA signature.
+# Installed copies read it from the latest release, so only the newest item is needed.
+write_appcast() {
+  local repo_url="$1"
+  local signature
+  signature="$("${sparkle_bin}/sign_update" "${dmg}")" || fail "Sparkle couldn't sign ${dmg}"
+  [[ "${signature}" =~ ^sparkle:edSignature=\"[A-Za-z0-9+/=]+\"\ length=\"[0-9]+\"$ ]] \
+    || fail "unexpected output from sign_update: ${signature}"
+  cat > "${appcast}" <<APPCAST
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>Vibe Station</title>
+    <link>${repo_url}</link>
+    <item>
+      <title>Vibe Station ${version}</title>
+      <pubDate>$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")</pubDate>
+      <sparkle:version>${version}</sparkle:version>
+      <sparkle:shortVersionString>${version}</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>${minimum_macos}</sparkle:minimumSystemVersion>
+      <sparkle:fullReleaseNotesLink>${repo_url}/releases/tag/${tag}</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[
+$(whats_new_html)
+      ]]></description>
+      <enclosure url="${repo_url}/releases/download/${tag}/$(basename "${dmg}")" type="application/octet-stream" ${signature}/>
+    </item>
+  </channel>
+</rss>
+APPCAST
+  xmllint --noout "${appcast}" || fail "${appcast} isn't valid XML"
+}
+
 publish() {
-  local checksum notes
+  local checksum notes repo_url
+  [[ -x "${sparkle_bin}/sign_update" ]] || resolve_packages
+  check_sparkle_key
+  repo_url="$(gh repo view --json url --jq .url)" || fail "couldn't read the GitHub repository's URL"
+  write_appcast "${repo_url}"
   checksum="$(shasum -a 256 "${dmg}" | awk '{print $1}')"
   notes="$(mktemp)"
   local changes=""
@@ -209,7 +306,7 @@ Signed with a Developer ID certificate and notarized by Apple.
 
 SHA-256: \`${checksum}\`
 NOTES
-  if ! gh release create "${tag}" "${dmg}" --target "$(git rev-parse HEAD)" \
+  if ! gh release create "${tag}" "${dmg}" "${appcast}" --target "$(git rev-parse HEAD)" \
     --title "Vibe Station ${version}" --notes-file "${notes}"; then
     rm -f "${notes}"
     fail "publishing failed, but ${dmg} is notarized; retry with ./scripts/release.sh --publish-only"

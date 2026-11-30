@@ -16,6 +16,9 @@ cask "vibe-station" do
   depends_on arch: :arm64
   depends_on macos: :sequoia
 
+  # Sparkle updates the app itself, so brew leaves it alone.
+  auto_updates true
+
   app "VibeStation.app"
 
   uninstall quit: "dev.vibestation.VibeStation"

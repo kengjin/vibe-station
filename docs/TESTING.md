@@ -198,3 +198,18 @@ Setup: turn off macOS's own "Drag windows to screen edges to tile" (System Setti
 - [x] Excluded apps and full-screen windows never snap
 - [x] With macOS edge tiling turned on, the Snap Areas tab shows the warning and its button opens Desktop & Dock
 - [x] Activity Monitor: 0% CPU while idle, and memory doesn't grow after 200 drags
+
+## Software updates (Sparkle)
+
+Setup: `SPARKLE_PUBLIC_KEY` set in project.yml, the matching private key in the login keychain, and two releases made with `./scripts/release.sh` (call them A and B, B newer). Watch the log (`category == "Updates"`).
+
+- [ ] A build with an empty `SPARKLE_PUBLIC_KEY` has no "Check for Updates…" menu item, and Settings ▸ General ▸ Updates explains updates aren't set up
+- [ ] `Contents/Frameworks/Sparkle.framework` has no `XPCServices`, `lipo -archs` shows only arm64 for its binaries, and `codesign --verify --deep --strict` passes on the app
+- [ ] B's release has `appcast.xml` beside the disk image, and `https://github.com/kengjin/vibe-station/releases/latest/download/appcast.xml` serves it
+- [ ] In A, Check for Updates… comes to the front, shows B's notes, then installs B and relaunches it; the menu then shows B's version
+- [ ] After updating, Accessibility access is still granted and saved layouts are still there
+- [ ] With A in the background, a scheduled check (`defaults write dev.vibestation.VibeStation SULastCheckTime -date "2000-01-01"`, then relaunch) doesn't pop a window; the menu shows "Update to B…", and choosing it opens the update window
+- [ ] "Check for updates automatically" off stops scheduled checks and survives a relaunch; "Last checked" updates after a check
+- [ ] With no network, Check for Updates… shows Sparkle's error and the app carries on
+- [ ] A Homebrew install updated by Sparkle isn't listed by `brew outdated --cask` (the cask has `auto_updates true`)
+- [ ] Activity Monitor: 0% CPU while idle with automatic checks on

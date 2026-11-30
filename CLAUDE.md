@@ -55,6 +55,7 @@ Hand subagents one bounded task with the files they own, the tests to pass, and 
 
 ## Git and secrets
 - Never commit `Config/Local.xcconfig`, team IDs, certificates, provisioning profiles, API keys, or tokens.
+- Never commit the Sparkle private key. Only its public half (`SPARKLE_PUBLIC_KEY` in `project.yml`) belongs in the repo.
 - Keep `Package.resolved` tracked.
 - The pre-commit hook runs SwiftFormat, SwiftLint, gitleaks and a 5 MB file-size check. Do not bypass it with `--no-verify`.
 

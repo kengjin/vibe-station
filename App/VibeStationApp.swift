@@ -11,6 +11,7 @@ struct VibeStationApp: App {
     /// Kept for the app's lifetime: it owns the mouse monitor.
     @State private var dragSnap: DragSnapController
     @State private var loginItem = LoginItemModel(service: SMLoginItemService())
+    @State private var updates = UpdatesModel(service: SparkleUpdateService(isTestHost: Self.isTestHost))
 
     init() {
         let coordinator = AppCoordinator.live()
@@ -28,13 +29,16 @@ struct VibeStationApp: App {
         _dragSnap = State(initialValue: dragSnap)
     }
 
+    /// True when the app is only hosting unit tests, which must never reach the network.
+    private static let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     /// Extra space between the menu-bar icon and the location name. The status item
     /// ignores SwiftUI spacing and padding, so the gap is part of the title.
     private static let iconGap = " "
 
     var body: some Scene {
         MenuBarExtra {
-            MenuContent(coordinator: coordinator, windowActions: windowActions)
+            MenuContent(coordinator: coordinator, windowActions: windowActions, updates: updates)
         } label: {
             Label {
                 Text(Self.iconGap + coordinator.menuStatus.title)
@@ -47,7 +51,7 @@ struct VibeStationApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsView(coordinator: coordinator, loginItem: loginItem, snapAreas: snapAreas)
+            SettingsView(coordinator: coordinator, loginItem: loginItem, updates: updates, snapAreas: snapAreas)
         }
     }
 }
