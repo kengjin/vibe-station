@@ -267,6 +267,33 @@ struct AutoRestoreTests {
         #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
     }
 
+    @Test("waking to the lock screen waits for unlock before restoring")
+    func wakeToLockScreenWaitsForUnlock() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let away = TestWindows.window("Main", frame: AutoRig.otherFrame)
+        let restorer = FakeWindowRestorer(windows: [away], runningBundleIDs: running)
+        let rig = try AutoRig(layout: [main], restorer: restorer)
+        rig.coordinator.send(.sessionLocked)
+        await rig.wake()
+        #expect(restorer.openCount == 0)
+        rig.coordinator.send(.sessionUnlocked)
+        rig.coordinator.send(.settled(AutoRig.displays))
+        await rig.coordinator.pendingAutoRestore?.value
+        #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
+    }
+
+    @Test("locking the screen cancels a pending auto-save")
+    func lockCancelsAutoSave() async throws {
+        let rig = try AutoRig(provider: FakeWindowProvider([TestWindows.window("Main")]))
+        rig.coordinator.windowsChanged()
+        let pending = rig.coordinator.pendingAutoSave
+        rig.coordinator.send(.sessionLocked)
+        await pending?.value
+        #expect(rig.provider.callCount == 0)
+        rig.coordinator.windowsChanged()
+        #expect(rig.coordinator.pendingAutoSave == nil)
+    }
+
     @Test("a manual restore launches missing apps too")
     func manualLaunches() async throws {
         let mail = TestWindows.window("Inbox", bundleID: "com.example.mail", frame: AutoRig.savedFrame)

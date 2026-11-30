@@ -42,6 +42,7 @@ final class AppCoordinator {
     @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
     @ObservationIgnored private var windowObserver: WindowChangeObserver?
     @ObservationIgnored private var spaceObserver: SpaceChangeObserver?
+    @ObservationIgnored private var lockObserver: SessionLockObserver?
     @ObservationIgnored let spacesProvider: any SpacesProviding
     @ObservationIgnored let catchUpDelay: Duration
     /// Windows from the last restore that wait on desktops that weren't showing.
@@ -158,6 +159,9 @@ final class AppCoordinator {
             let observer = DisplayChangeObserver { [weak self] event in self?.send(event) }
             observer.start()
             self.observer = observer
+            let lockObserver = SessionLockObserver { [weak self] event in self?.send(event) }
+            lockObserver.start()
+            self.lockObserver = lockObserver
             let accessibilityObserver = AccessibilityChangeObserver { [weak self] in self?.refreshAccessibility() }
             accessibilityObserver.start()
             self.accessibilityObserver = accessibilityObserver
@@ -331,8 +335,9 @@ final class AppCoordinator {
     }
 
     func send(_ event: DisplayEvent) {
-        if event == .reconfigurationBegan || event == .reconfigurationEnded {
-            // Freeze at once: macOS is about to pile windows onto the remaining screen.
+        if [.reconfigurationBegan, .reconfigurationEnded, .sessionLocked].contains(event) {
+            // Freeze at once: macOS is about to pile windows onto the remaining screen,
+            // or hide them behind the lock screen.
             cancelAutoSave()
         }
         let (next, effects) = tracker.handle(event)
