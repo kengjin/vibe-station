@@ -15,7 +15,7 @@ settings:
     ONLY_ACTIVE_ARCH: YES
     MACOSX_DEPLOYMENT_TARGET: "15.0"
     ENABLE_HARDENED_RUNTIME: YES
-    MARKETING_VERSION: 0.4.0
+    MARKETING_VERSION: 0.4.1
     # Sparkle's EdDSA public key (not a secret). Make the key pair once with
     # Sparkle's generate_keys; the private half stays in your login keychain.
     # Empty means a build can't install updates.
