@@ -16,6 +16,7 @@ private struct AutoRig {
     let displayProvider: FakeDisplayProvider
     let restorer: FakeWindowRestorer
     let launcher: FakeAppLauncher
+    let screenLock: FakeScreenLock
 
     init(
         layout: [WindowSnapshot] = [],
@@ -24,7 +25,8 @@ private struct AutoRig {
         restorer: FakeWindowRestorer = FakeWindowRestorer(),
         launcher: FakeAppLauncher = FakeAppLauncher(),
         preferences: Preferences = Preferences(storage: InMemoryPreferenceStorage()),
-        granted: Bool = true
+        granted: Bool = true,
+        screenLock: FakeScreenLock = FakeScreenLock()
     ) throws {
         var location = try Location.make(name: "Office", fingerprint: LocationFingerprint(displays: Self.displays))
         if !layout.isEmpty {
@@ -38,6 +40,7 @@ private struct AutoRig {
         self.displayProvider = displayProvider
         self.restorer = restorer
         self.launcher = launcher
+        self.screenLock = screenLock
         coordinator = AppCoordinator(
             displayProvider: displayProvider,
             repository: repository,
@@ -49,6 +52,7 @@ private struct AutoRig {
             accessibility: FakeAccessibility(isGranted: granted),
             autoSaveDelay: .milliseconds(1),
             settleDelay: .seconds(60),
+            isScreenLocked: { screenLock.isLocked },
             startObserving: false
         )
         coordinator.start()
@@ -287,11 +291,32 @@ struct AutoRestoreTests {
         let rig = try AutoRig(provider: FakeWindowProvider([TestWindows.window("Main")]))
         rig.coordinator.windowsChanged()
         let pending = rig.coordinator.pendingAutoSave
+        rig.screenLock.isLocked = true
         rig.coordinator.send(.sessionLocked)
         await pending?.value
         #expect(rig.provider.callCount == 0)
         rig.coordinator.windowsChanged()
         #expect(rig.coordinator.pendingAutoSave == nil)
+    }
+
+    @Test("a missed unlock notification doesn't freeze auto-save for good")
+    func missedUnlockRecovers() async throws {
+        let rig = try AutoRig(provider: FakeWindowProvider([TestWindows.window("Main")]))
+        rig.coordinator.send(.sessionLocked)
+        // The screen is unlocked, but the unlock notification never arrived.
+        rig.coordinator.windowsChanged()
+        #expect(rig.coordinator.tracker.isSessionLocked == false)
+        await rig.coordinator.pendingAutoSave?.value
+        #expect(rig.savedLocation?.layout?.windows.count == 1)
+    }
+
+    @Test("window shortcuts still run if the app wrongly thinks the screen is locked")
+    func windowActionsIgnoreLockState() throws {
+        let rig = try AutoRig()
+        rig.coordinator.send(.sessionLocked)
+        #expect(rig.coordinator.canRunWindowActions)
+        rig.coordinator.send(.reconfigurationBegan)
+        #expect(rig.coordinator.canRunWindowActions == false)
     }
 
     @Test("a manual restore launches missing apps too")

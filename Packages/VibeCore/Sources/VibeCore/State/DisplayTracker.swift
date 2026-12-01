@@ -113,6 +113,15 @@ public struct DisplayTracker: Equatable, Sendable {
         return false
     }
 
+    /// True once the displays have settled, whatever the lock state. Window shortcuts
+    /// only need stable screens: a key press means someone is at an unlocked Mac.
+    public var isDisplayStable: Bool {
+        if case .stable = phase {
+            return true
+        }
+        return false
+    }
+
     public var currentLocation: Location? {
         if case let .stable(status) = phase {
             return status.location

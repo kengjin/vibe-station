@@ -267,3 +267,13 @@ enum TestSpaces {
         )
     }
 }
+
+/// Whether the fake screen is locked, as the OS would report it now.
+@MainActor
+final class FakeScreenLock {
+    var isLocked: Bool
+
+    init(isLocked: Bool = false) {
+        self.isLocked = isLocked
+    }
+}

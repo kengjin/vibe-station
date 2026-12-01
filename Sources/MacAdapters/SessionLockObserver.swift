@@ -57,7 +57,8 @@ final class SessionLockObserver {
         }
     }
 
-    private static func isScreenLocked() -> Bool {
+    /// Whether the screen is locked right now, as the window server reports it.
+    static func isScreenLocked() -> Bool {
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         return (session[lockedKey] as? Bool) ?? false
     }

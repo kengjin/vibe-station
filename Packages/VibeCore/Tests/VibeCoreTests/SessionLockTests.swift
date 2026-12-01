@@ -76,4 +76,13 @@ struct SessionLockTests {
         #expect(effects.isEmpty)
         #expect(unlocked == stableOffice())
     }
+
+    @Test("window actions stay allowed while locked, but not while displays change")
+    func displayStabilityIgnoresLock() {
+        let (locked, _) = stableOffice().handle(.sessionLocked)
+        #expect(locked.isDisplayStable)
+        let (changing, _) = locked.handle(.reconfigurationBegan)
+        #expect(changing.isDisplayStable == false)
+        #expect(DisplayTracker.initial(locations: [office]).isDisplayStable == false)
+    }
 }

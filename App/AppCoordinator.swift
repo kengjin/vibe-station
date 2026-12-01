@@ -37,6 +37,8 @@ final class AppCoordinator {
     @ObservationIgnored private let baseFilter: LayoutFilter
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let autoSaveDelay: Duration
+    /// Asks the OS whether the screen is locked right now, to recover from a missed unlock.
+    @ObservationIgnored private let isScreenLocked: @MainActor () -> Bool
     @ObservationIgnored private let startObserving: Bool
     @ObservationIgnored private var observer: DisplayChangeObserver?
     @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
@@ -76,6 +78,7 @@ final class AppCoordinator {
         now: @escaping @Sendable () -> Date = Date.init,
         autoSaveDelay: Duration = AutoSavePolicy.debounce,
         settleDelay: Duration = DisplayTracker.defaultSettleDelay,
+        isScreenLocked: @escaping @MainActor () -> Bool = SessionLockObserver.isScreenLocked,
         startObserving: Bool = true
     ) {
         self.displayProvider = displayProvider
@@ -86,6 +89,7 @@ final class AppCoordinator {
         self.preferences = preferences
         isAutoSaveEnabled = preferences.isAutoSaveEnabled
         self.autoSaveDelay = autoSaveDelay
+        self.isScreenLocked = isScreenLocked
         self.secondPassDelay = secondPassDelay
         self.accessibility = accessibility
         baseFilter = layoutFilter
@@ -192,8 +196,17 @@ final class AppCoordinator {
     }
 
     /// Window shortcuts run only on stable displays and never during a restore.
+    /// The lock state is ignored: if it is ever stale, shortcuts must keep working.
     var canRunWindowActions: Bool {
-        isAccessibilityGranted && tracker.isAutoSaveAllowed && !isRestoring
+        isAccessibilityGranted && tracker.isDisplayStable && !isRestoring
+    }
+
+    /// Clears a lock the OS no longer reports, for when the unlock notification was missed.
+    /// Otherwise auto-save, and a restore held for unlock, would stay frozen until the next lock.
+    func reconcileSessionLock() {
+        guard tracker.isSessionLocked, !isScreenLocked() else { return }
+        Self.log.notice("Screen is unlocked but no unlock event arrived; resuming")
+        send(.sessionUnlocked)
     }
 
     var canSaveLayout: Bool {

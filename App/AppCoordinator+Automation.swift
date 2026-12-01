@@ -14,6 +14,7 @@ extension AppCoordinator {
     /// Called by the window observer on any window move, resize, open, close,
     /// minimise, or app launch/quit. Cheap: it only restarts the debounce timer.
     func windowsChanged() {
+        reconcileSessionLock()
         guard isAutoSaveEnabled, isAccessibilityGranted, !isRestoring,
               AutoSaveTicket(tracker: tracker) != nil else { return }
         pendingAutoSave?.cancel()
