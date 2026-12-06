@@ -10,7 +10,7 @@ import VibeCore
 /// Accessibility reads, not one per mouse event.
 @MainActor
 final class DragSnapController {
-    private nonisolated static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "SnapAreas")
+    private nonisolated static let log = AppLog(category: "SnapAreas")
     private static let maxFrameReads = 20
 
     private enum Phase {

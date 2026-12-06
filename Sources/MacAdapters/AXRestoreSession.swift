@@ -18,7 +18,7 @@ struct AXWindowRestorer: WindowRestoring {
 /// after `init`, Accessibility calls are thread-safe for a single caller, and
 /// the coordinator uses a session from one detached task at a time.
 final class AXRestoreSession: WindowRestoreSession, @unchecked Sendable {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AXRestore")
+    private static let log = AppLog(category: "AXRestore")
     private static let notResponding = MoveOutcome.failed("App not responding")
 
     let windows: [WindowSnapshot]
@@ -78,6 +78,6 @@ final class AXRestoreSession: WindowRestoreSession, @unchecked Sendable {
 
     private static func logFailure(_ error: AXError, _ window: WindowSnapshot) {
         let app = window.appName
-        log.notice("Move failed for \(app, privacy: .public) \(window.title, privacy: .private): AX \(error.rawValue)")
+        log.notice("Move failed for a window of \(app): AX \(error.rawValue)")
     }
 }

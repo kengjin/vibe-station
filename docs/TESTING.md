@@ -59,7 +59,7 @@ Known limit: the Accessibility API normally lists only windows on the current Sp
 - [x] Apps whose running-app entry is stale (process ID -1, seen with Device Hub and TextEdit) are still read: apps are found from window owners by their real process ID
 - [ ] Not yet checked: a minimised window is saved with `"isMinimized": true`; the unnamed-location hint; "Show Saved Layouts in Finder"; behaviour with a frozen app
 
-Diagnostics: each save logs every app's window count and every skipped window with the reason. To see them, run `/usr/bin/log show --last 5m --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact` (use the full path: zsh has a `log` builtin).
+Diagnostics: each save logs how many windows it read and skipped (per-app counts and each skipped window with its reason are debug-level, so add `--debug`). To see them, run `/usr/bin/log show --last 5m --predicate 'subsystem == "dev.vibestation.VibeStation"' --style compact` (use the full path: zsh has a `log` builtin).
 
 _Last run 2026-11-27 with the built-in display and the DELL U4025QW: 8 windows saved, and positions match the window server exactly (Device Hub at 956,899 324×718 on the Dell). Automated: 80 VibeCore tests (about 95% line coverage), 19 app tests._
 
@@ -213,3 +213,14 @@ Setup: `SPARKLE_PUBLIC_KEY` set in project.yml, the matching private key in the 
 - [ ] With no network, Check for Updates… shows Sparkle's error and the app carries on
 - [ ] A Homebrew install updated by Sparkle isn't listed by `brew outdated --cask` (the cask has `auto_updates true`)
 - [ ] Activity Monitor: 0% CPU while idle with automatic checks on
+
+## Sleep, wake and diagnostics
+
+Setup: a saved layout at a location with an external monitor, and the screen set to require a password after sleep. The diagnostic log is `~/Library/Logs/VibeStation/VibeStation.log` (info level and up; rotated at 1 MB, one older file kept as `VibeStation.log.1`).
+
+- [ ] Sleep the Mac with the lid or  ▸ Sleep, wait a minute, wake and unlock. Windows go back to their saved places and the log shows "System notification" lines for sleep, wake and unlock, then "Auto-restore requested" and "Restore finished"
+- [ ] Right after unlocking, a window shortcut (⌃⌥←) works without opening the menu first
+- [ ] Repeat five times, including once where the monitor goes to sleep before the Mac. The log never shows "Auto-restore skipped: no Accessibility access"; a refused read while asleep shows "keeping access" instead
+- [ ] A shortcut pressed while displays are still settling logs "Shortcut … dropped:" with the reason
+- [ ] Export Diagnostics… saves a .txt with the app version, macOS version, Accessibility "(app's view / system)", displays, saved locations and the log. It has no window titles
+- [ ] Remove Vibe Station from Accessibility: the menu shows "Grant Accessibility Access…" and the report says "no / no"

@@ -132,6 +132,8 @@ final class FakeRestoreSession: WindowRestoreSession {
 /// Opens a `FakeRestoreSession`, or throws a configured error.
 final class FakeWindowRestorer: WindowRestoring {
     private let error: WindowReadError?
+    /// The first this-many opens fail with this error, like apps refusing calls just after wake.
+    private let transientFailure: (count: Int, error: WindowReadError)?
     /// Sessions returned by successive `openSession()` calls; the last one repeats.
     let sessions: [FakeRestoreSession]
     private let opens = Mutex(0)
@@ -140,14 +142,17 @@ final class FakeWindowRestorer: WindowRestoring {
         windows: [WindowSnapshot] = [],
         runningBundleIDs: Set<String> = [],
         script: [[MoveOutcome]] = [],
-        error: WindowReadError? = nil
+        error: WindowReadError? = nil,
+        transientFailure: (count: Int, error: WindowReadError)? = nil
     ) {
         self.error = error
+        self.transientFailure = transientFailure
         sessions = [FakeRestoreSession(windows: windows, runningBundleIDs: runningBundleIDs, script: script)]
     }
 
     init(sessions: [FakeRestoreSession]) {
         error = nil
+        transientFailure = nil
         self.sessions = sessions
     }
 
@@ -166,6 +171,9 @@ final class FakeWindowRestorer: WindowRestoring {
         }
         if let error {
             throw error
+        }
+        if let transientFailure, index < transientFailure.count {
+            throw transientFailure.error
         }
         return sessions[min(index, sessions.count - 1)]
     }

@@ -6,7 +6,7 @@ import VibeCore
 /// Reads desktops and off-desktop windows through `PrivateSpacesAPI`.
 /// Every malformed or missing value is skipped; a failure returns nil.
 struct CGSSpacesProvider: SpacesProviding {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "Spaces")
+    private static let log = AppLog(category: "Spaces")
     private static let userSpaceType = 0
     private static let normalWindowLayer = 0
     private static let sharedDisplayIdentifier = "Main"
@@ -14,7 +14,7 @@ struct CGSSpacesProvider: SpacesProviding {
     /// Logged once per launch, so a report of Spaces misbehaving names the macOS it ran on.
     private static let firstUse: Void = {
         let version = ProcessInfo.processInfo.operatingSystemVersionString
-        log.notice("Using private Spaces calls on macOS \(version, privacy: .public)")
+        log.notice("Using private Spaces calls on macOS \(version)")
     }()
 
     func snapshot() -> SpaceSnapshot? {

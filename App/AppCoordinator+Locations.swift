@@ -45,7 +45,7 @@ extension AppCoordinator {
         do {
             return try LocationCodec.encode(tracker.locations)
         } catch {
-            Self.log.error("Export failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Export failed: \(String(describing: error))")
             throw .exportFailed
         }
     }
@@ -58,7 +58,7 @@ extension AppCoordinator {
         do {
             imported = try LocationCodec.decode(data)
         } catch {
-            Self.log.error("Import refused: \(String(describing: error), privacy: .public)")
+            Self.log.error("Import refused: \(String(describing: error))")
             throw .importFailed
         }
         let result = LocationImport.merge(imported, into: tracker.locations)

@@ -15,6 +15,9 @@ extension AppCoordinator {
     /// minimise, or app launch/quit. Cheap: it only restarts the debounce timer.
     func windowsChanged() {
         reconcileSessionLock()
+        if !isAccessibilityGranted {
+            refreshAccessibility()
+        }
         guard isAutoSaveEnabled, isAccessibilityGranted, !isRestoring,
               AutoSaveTicket(tracker: tracker) != nil else { return }
         pendingAutoSave?.cancel()
@@ -35,6 +38,7 @@ extension AppCoordinator {
     /// Restores after a reconnect or wake. Queued behind any restore still running, which
     /// will itself have been abandoned because the displays changed under it.
     func scheduleAutoRestore(launchApps: Bool) {
+        refreshAccessibility()
         guard isAccessibilityGranted else {
             Self.log.notice("Auto-restore skipped: no Accessibility access")
             return
@@ -47,7 +51,8 @@ extension AppCoordinator {
         }
     }
 
-    private func autoRestore(launchApps: Bool) async {
+    private func autoRestore(launchApps: Bool, attempt: Int = 1) async {
+        let generation = tracker.generation
         do {
             try await restoreLayout(launchApps: launchApps, waitIfBusy: true)
         } catch .locationChanged {
@@ -55,7 +60,28 @@ extension AppCoordinator {
         } catch .noSavedLayout {
             Self.log.notice("Auto-restore skipped: no saved layout")
         } catch {
-            Self.log.error("Auto-restore failed: \(String(describing: error), privacy: .public)")
+            guard attempt <= Self.autoRestoreRetries, isTransientRestoreFailure(error) else {
+                Self.log.error("Auto-restore failed: \(String(describing: error))")
+                return
+            }
+            // Just after wake or unlock, apps can refuse Accessibility calls for a moment.
+            Self.log.notice("Auto-restore couldn't read windows (\(String(describing: error))); retrying")
+            // Back off: apps can keep refusing calls for several seconds after wake.
+            try? await Task.sleep(for: autoRestoreRetryDelay * attempt)
+            guard !Task.isCancelled, tracker.generation == generation else { return }
+            await autoRestore(launchApps: launchApps, attempt: attempt + 1)
+        }
+    }
+
+    /// How many times an auto-restore is tried again after a transient read failure.
+    static let autoRestoreRetries = 2
+
+    /// A read failure while access is still granted: worth another try.
+    private func isTransientRestoreFailure(_ error: CoordinatorError) -> Bool {
+        switch error {
+        case .windowReadFailed: true
+        case .accessibilityNeeded: isAccessibilityGranted
+        default: false
         }
     }
 
@@ -66,7 +92,7 @@ extension AppCoordinator {
         do {
             snapshots = try await readWindows()
         } catch {
-            Self.log.error("Auto-save read failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Auto-save read failed: \(String(describing: error))")
             return
         }
         // Every read is a burst of allocations, whether or not anything is written.

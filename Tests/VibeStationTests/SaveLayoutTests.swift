@@ -86,11 +86,22 @@ struct SaveLayoutTests {
     @Test("a provider permission failure maps to accessibilityNeeded")
     func providerNotGranted() async throws {
         let rig = try makeRig(windows: FakeWindowProvider(error: .accessibilityNotGranted))
+        rig.accessibility.isGranted = false
         await #expect(throws: CoordinatorError.accessibilityNeeded) {
             try await rig.coordinator.saveLayoutNow()
         }
         #expect(!rig.coordinator.isAccessibilityGranted)
         #expect(!rig.coordinator.isSaving)
+    }
+
+    @Test("a refused read while the system still grants access keeps access")
+    func refusedReadKeepsAccess() async throws {
+        let rig = try makeRig(windows: FakeWindowProvider(error: .accessibilityNotGranted))
+        await #expect(throws: CoordinatorError.accessibilityNeeded) {
+            try await rig.coordinator.saveLayoutNow()
+        }
+        #expect(rig.coordinator.isAccessibilityGranted)
+        #expect(rig.coordinator.canSaveLayout)
     }
 
     @Test("a provider read failure maps to windowReadFailed")

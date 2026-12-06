@@ -77,6 +77,7 @@ struct RestoreLayoutTests {
         let restorer = FakeWindowRestorer(error: .accessibilityNotGranted)
         let rig = try await makeRig(saved: [main], restorer: restorer)
         #expect(rig.coordinator.canRestoreLayout)
+        rig.accessibility.isGranted = false
         await #expect(throws: CoordinatorError.accessibilityNeeded) {
             try await rig.coordinator.restoreLayout()
         }

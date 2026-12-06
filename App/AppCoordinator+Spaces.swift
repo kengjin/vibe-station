@@ -65,9 +65,9 @@ extension AppCoordinator {
             if summary.moved + summary.alreadyInPlace > 0 {
                 lastRestoreSummary = "This desktop: " + summary.text
             }
-            Self.log.notice("Desktop catch-up: \(summary.text, privacy: .public)")
+            Self.log.notice("Desktop catch-up: \(summary.text)")
         } catch {
-            Self.log.notice("Desktop catch-up stopped: \(String(describing: error), privacy: .public)")
+            Self.log.notice("Desktop catch-up stopped: \(String(describing: error))")
         }
     }
 }

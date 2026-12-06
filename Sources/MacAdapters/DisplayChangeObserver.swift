@@ -5,6 +5,7 @@ import VibeCore
 /// Forwards CoreGraphics display reconfiguration callbacks as `DisplayEvent`s.
 @MainActor
 final class DisplayChangeObserver {
+    private nonisolated static let log = AppLog(category: "DisplayChangeObserver")
     private let onEvent: @MainActor (DisplayEvent) -> Void
     private var isRunning = false
 
@@ -33,6 +34,7 @@ final class DisplayChangeObserver {
             + thaws.map { ($0, DisplayEvent.reconfigurationEnded) }
         sleepTokens = pairs.map { name, event in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Self.log.notice("System notification: \(name.rawValue)")
                 MainActor.assumeIsolated { self?.deliver(event) }
             }
         }

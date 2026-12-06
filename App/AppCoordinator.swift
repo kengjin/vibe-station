@@ -6,7 +6,7 @@ import VibeCore
 @MainActor
 @Observable
 final class AppCoordinator {
-    static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AppCoordinator")
+    static let log = AppLog(category: "AppCoordinator")
 
     private(set) var tracker: DisplayTracker
     private(set) var lastError: String?
@@ -32,13 +32,15 @@ final class AppCoordinator {
     @ObservationIgnored let appLauncher: any AppLaunching
     @ObservationIgnored let preferences: Preferences
     @ObservationIgnored let secondPassDelay: Duration
-    @ObservationIgnored private let accessibility: any AccessibilityPermission
+    @ObservationIgnored let accessibility: any AccessibilityPermission
     /// The filter before the user's exclusions are added.
     @ObservationIgnored private let baseFilter: LayoutFilter
     @ObservationIgnored let now: @Sendable () -> Date
     @ObservationIgnored let autoSaveDelay: Duration
+    /// How long an auto-restore waits before its one retry after a failed window read.
+    @ObservationIgnored let autoRestoreRetryDelay: Duration
     /// Asks the OS whether the screen is locked right now, to recover from a missed unlock.
-    @ObservationIgnored private let isScreenLocked: @MainActor () -> Bool
+    @ObservationIgnored let isScreenLocked: @MainActor () -> Bool
     @ObservationIgnored private let startObserving: Bool
     @ObservationIgnored private var observer: DisplayChangeObserver?
     @ObservationIgnored private var accessibilityObserver: AccessibilityChangeObserver?
@@ -77,6 +79,7 @@ final class AppCoordinator {
         layoutFilter: LayoutFilter = LayoutFilter(),
         now: @escaping @Sendable () -> Date = Date.init,
         autoSaveDelay: Duration = AutoSavePolicy.debounce,
+        autoRestoreRetryDelay: Duration = .seconds(2),
         settleDelay: Duration = DisplayTracker.defaultSettleDelay,
         isScreenLocked: @escaping @MainActor () -> Bool = SessionLockObserver.isScreenLocked,
         startObserving: Bool = true
@@ -89,6 +92,7 @@ final class AppCoordinator {
         self.preferences = preferences
         isAutoSaveEnabled = preferences.isAutoSaveEnabled
         self.autoSaveDelay = autoSaveDelay
+        self.autoRestoreRetryDelay = autoRestoreRetryDelay
         self.isScreenLocked = isScreenLocked
         self.secondPassDelay = secondPassDelay
         self.accessibility = accessibility
@@ -108,7 +112,7 @@ final class AppCoordinator {
             let url = try JSONLocationRepository.defaultFileURL()
             return AppCoordinator(repository: JSONLocationRepository(fileURL: url))
         } catch {
-            log.error("Location store unavailable: \(String(describing: error), privacy: .public)")
+            log.error("Location store unavailable: \(String(describing: error))")
             let coordinator = AppCoordinator(repository: InMemoryLocationRepository())
             coordinator.lastError = "Locations can't be saved: the data folder is unavailable."
             return coordinator
@@ -130,32 +134,18 @@ final class AppCoordinator {
         Self.log.notice("Excluded apps: \(self.excludedApps.count)")
     }
 
-    var menuStatus: MenuBarStatus {
-        tracker.menuStatus
-    }
-
-    var currentDisplays: [DisplayInfo] {
-        tracker.currentDisplays
-    }
-
-    var currentPreferredLayout: Layout? {
-        tracker.currentLocation?.preferredLayout
-    }
-
-    var currentLocationName: String? {
-        tracker.currentLocation?.name
-    }
-
     /// Loads saved locations, starts listening for display changes and takes
     /// the first reading. Calling it again does nothing.
     func start() {
         guard !hasStarted else { return }
         hasStarted = true
+        let system = ProcessInfo.processInfo.operatingSystemVersionString
+        Self.log.notice("\(VibeCore.appName) \(AppVersion.current) started on macOS \(system)")
         var locations: [Location] = []
         do {
             locations = try repository.load()
         } catch {
-            Self.log.error("Loading locations failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Loading locations failed: \(String(describing: error))")
             protectUnreadableStore()
         }
         tracker = .initial(locations: locations, settleDelay: tracker.settleDelay)
@@ -180,33 +170,17 @@ final class AppCoordinator {
         send(.settled(displayProvider.currentDisplays()))
     }
 
+    /// Re-reads the permission from the system. Cheap, so it runs before anything that
+    /// needs access: a stale `false` would otherwise block shortcuts and restores for good.
     func refreshAccessibility() {
         let granted = accessibility.isGranted
-        if granted != isAccessibilityGranted {
-            isAccessibilityGranted = granted
-            if granted {
-                // AXObservers can only be attached once access is granted.
-                windowObserver?.attachToRunningApps()
-            }
+        guard granted != isAccessibilityGranted else { return }
+        isAccessibilityGranted = granted
+        Self.log.notice("Accessibility access \(granted ? "granted" : "not granted")")
+        if granted {
+            // AXObservers can only be attached once access is granted.
+            windowObserver?.attachToRunningApps()
         }
-    }
-
-    func requestAccessibility() {
-        accessibility.request()
-    }
-
-    /// Window shortcuts run only on stable displays and never during a restore.
-    /// The lock state is ignored: if it is ever stale, shortcuts must keep working.
-    var canRunWindowActions: Bool {
-        isAccessibilityGranted && tracker.isDisplayStable && !isRestoring
-    }
-
-    /// Clears a lock the OS no longer reports, for when the unlock notification was missed.
-    /// Otherwise auto-save, and a restore held for unlock, would stay frozen until the next lock.
-    func reconcileSessionLock() {
-        guard tracker.isSessionLocked, !isScreenLocked() else { return }
-        Self.log.notice("Screen is unlocked but no unlock event arrived; resuming")
-        send(.sessionUnlocked)
     }
 
     var canSaveLayout: Bool {
@@ -260,12 +234,18 @@ final class AppCoordinator {
         let summary = report.summary.text
         lastRestoreSummary = summary
         MemoryRelief.releaseFreePages()
-        Self.log.notice("Restore finished: \(summary, privacy: .public)")
+        Self.log.notice("Restore finished: \(summary)")
     }
 
-    /// Called when a read finds Accessibility access was withdrawn.
+    /// Called when a read reports no Accessibility access. While the screen is locked or
+    /// asleep every app can refuse Accessibility calls although the permission is intact,
+    /// so the system is asked again and access is only dropped if it really was withdrawn.
     func markAccessibilityLost() {
-        isAccessibilityGranted = false
+        guard accessibility.isGranted else {
+            refreshAccessibility()
+            return
+        }
+        Self.log.notice("A window read was refused, but Accessibility is still granted; keeping access")
     }
 
     /// Marks a restore as running. Callers must already have checked `isRestoring`
@@ -303,7 +283,7 @@ final class AppCoordinator {
             pendingSpaceRestore = nil
             pendingCatchUp?.cancel()
         }
-        Self.log.notice("Spaces support \(enabled ? "enabled" : "disabled", privacy: .public)")
+        Self.log.notice("Spaces support \(enabled ? "enabled" : "disabled")")
     }
 
     func setAutoSaveEnabled(_ enabled: Bool) {
@@ -313,7 +293,7 @@ final class AppCoordinator {
         if !enabled {
             cancelAutoSave()
         }
-        Self.log.notice("Auto-save \(enabled ? "enabled" : "disabled", privacy: .public)")
+        Self.log.notice("Auto-save \(enabled ? "enabled" : "disabled")")
     }
 
     func reportAutoSaveFailure() {
@@ -326,14 +306,14 @@ final class AppCoordinator {
         do {
             if let name = try repository.setAsideUnreadableFile() {
                 lastError = "Saved locations couldn't be loaded. The file was kept as \(name). Starting with none."
-                Self.log.notice("Unreadable store kept as \(name, privacy: .public)")
+                Self.log.notice("Unreadable store kept as \(name)")
             } else {
                 lastError = "Saved locations couldn't be loaded. Starting with none."
             }
         } catch {
             isStoreProtected = true
             lastError = CoordinatorError.storeUnreadable.localizedDescription
-            Self.log.error("Couldn't set aside the store: \(String(describing: error), privacy: .public)")
+            Self.log.error("Couldn't set aside the store: \(String(describing: error))")
         }
     }
 
@@ -342,18 +322,24 @@ final class AppCoordinator {
         do {
             try repository.save(locations)
         } catch {
-            Self.log.error("Saving layout failed: \(String(describing: error), privacy: .public)")
+            Self.log.error("Saving layout failed: \(String(describing: error))")
             throw .saveFailed(error)
         }
     }
 
     func send(_ event: DisplayEvent) {
+        if event == .sessionUnlocked {
+            refreshAccessibility()
+        }
         if [.reconfigurationBegan, .reconfigurationEnded, .sessionLocked].contains(event) {
             // Freeze at once: macOS is about to pile windows onto the remaining screen,
             // or hide them behind the lock screen.
             cancelAutoSave()
         }
         let (next, effects) = tracker.handle(event)
+        if next.phase != tracker.phase || next.isSessionLocked != tracker.isSessionLocked {
+            Self.log.info("\(event.logDescription) → \(next.logDescription)")
+        }
         tracker = next
         effects.forEach(perform)
     }
@@ -363,10 +349,11 @@ final class AppCoordinator {
         case let .scheduleSettle(delay):
             scheduleSettle(after: delay)
         case let .locationEntered(location):
-            Self.log.info("Entered location \(location.name, privacy: .private)")
+            Self.log.notice("Entered location \(location.name)")
         case let .unknownLocationDetected(fingerprint):
-            Self.log.info("Unknown location with \(fingerprint.displayCount) display(s)")
-        case let .restoreRequested(_, launchApps):
+            Self.log.notice("Unknown location with \(fingerprint.displayCount) display(s)")
+        case let .restoreRequested(location, launchApps):
+            Self.log.notice("Auto-restore requested for \(location.name) (launch apps: \(launchApps))")
             scheduleAutoRestore(launchApps: launchApps)
         }
     }

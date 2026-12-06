@@ -9,10 +9,10 @@ extension AppCoordinator {
         let skipped = snapshots.compactMap { snapshot in
             layoutFilter.skipReason(for: snapshot).map { (snapshot, $0) }
         }
-        Self.log.notice("Read \(snapshots.count) windows, skipping \(skipped.count)")
+        Self.log.info("Read \(snapshots.count) windows, skipping \(skipped.count)")
         for (window, reason) in skipped {
             let detail = "\(window.appName) \(Int(window.frame.width))x\(Int(window.frame.height)): \(reason)"
-            Self.log.notice("Skipped window \(detail, privacy: .public)")
+            Self.log.debug("Skipped window \(detail)")
         }
     }
 

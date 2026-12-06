@@ -6,6 +6,7 @@ import VibeCore
 /// counts as a lock: this user's windows are hidden either way.
 @MainActor
 final class SessionLockObserver {
+    private nonisolated static let log = AppLog(category: "SessionLock")
     private static let lockedKey = "CGSSessionScreenIsLocked"
     private static let lockNames = [Notification.Name("com.apple.screenIsLocked")]
     private static let unlockNames = [Notification.Name("com.apple.screenIsUnlocked")]
@@ -53,6 +54,7 @@ final class SessionLockObserver {
         sending event: DisplayEvent
     ) -> any NSObjectProtocol {
         center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+            Self.log.notice("System notification: \(name.rawValue)")
             MainActor.assumeIsolated { self?.onEvent(event) }
         }
     }

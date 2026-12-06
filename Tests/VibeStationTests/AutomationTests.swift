@@ -17,6 +17,7 @@ private struct AutoRig {
     let restorer: FakeWindowRestorer
     let launcher: FakeAppLauncher
     let screenLock: FakeScreenLock
+    let accessibility: FakeAccessibility
 
     init(
         layout: [WindowSnapshot] = [],
@@ -41,6 +42,8 @@ private struct AutoRig {
         self.restorer = restorer
         self.launcher = launcher
         self.screenLock = screenLock
+        let accessibility = FakeAccessibility(isGranted: granted)
+        self.accessibility = accessibility
         coordinator = AppCoordinator(
             displayProvider: displayProvider,
             repository: repository,
@@ -49,8 +52,9 @@ private struct AutoRig {
             appLauncher: launcher,
             preferences: preferences,
             secondPassDelay: .milliseconds(1),
-            accessibility: FakeAccessibility(isGranted: granted),
+            accessibility: accessibility,
             autoSaveDelay: .milliseconds(1),
+            autoRestoreRetryDelay: .milliseconds(1),
             settleDelay: .seconds(60),
             isScreenLocked: { screenLock.isLocked },
             startObserving: false
@@ -317,6 +321,62 @@ struct AutoRestoreTests {
         #expect(rig.coordinator.canRunWindowActions)
         rig.coordinator.send(.reconfigurationBegan)
         #expect(rig.coordinator.canRunWindowActions == false)
+    }
+
+    @Test("a read refused during sleep doesn't stop the restore after wake")
+    func refusedReadDuringSleepKeepsAccess() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let away = TestWindows.window("Main", frame: AutoRig.otherFrame)
+        let restorer = FakeWindowRestorer(windows: [away], runningBundleIDs: running)
+        let rig = try AutoRig(layout: [main], restorer: restorer)
+        // Asleep, every app refused Accessibility calls, though the permission is intact.
+        rig.coordinator.markAccessibilityLost()
+        #expect(rig.coordinator.isAccessibilityGranted)
+        await rig.wake()
+        #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
+    }
+
+    @Test("a stale 'no access' is corrected before the restore after wake")
+    func staleAccessIsRefreshedOnWake() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let away = TestWindows.window("Main", frame: AutoRig.otherFrame)
+        let restorer = FakeWindowRestorer(windows: [away], runningBundleIDs: running)
+        let rig = try AutoRig(layout: [main], restorer: restorer, granted: false)
+        rig.accessibility.isGranted = true
+        await rig.wake()
+        #expect(rig.coordinator.isAccessibilityGranted)
+        #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
+    }
+
+    @Test("unlocking the screen re-reads the permission")
+    func unlockRefreshesAccess() throws {
+        let rig = try AutoRig(granted: false)
+        rig.accessibility.isGranted = true
+        rig.coordinator.send(.sessionUnlocked)
+        #expect(rig.coordinator.isAccessibilityGranted)
+    }
+
+    @Test("an auto-restore whose first read fails tries again")
+    func autoRestoreRetries() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let away = TestWindows.window("Main", frame: AutoRig.otherFrame)
+        let restorer = FakeWindowRestorer(
+            windows: [away], runningBundleIDs: running, transientFailure: (1, .readFailed("asleep"))
+        )
+        let rig = try AutoRig(layout: [main], restorer: restorer)
+        await rig.wake()
+        #expect(restorer.openCount == 2)
+        #expect(restorer.session.appliedBatches.first?.map(\.target) == [AutoRig.savedFrame])
+    }
+
+    @Test("an auto-restore gives up after its retries")
+    func autoRestoreGivesUp() async throws {
+        let main = TestWindows.window("Main", frame: AutoRig.savedFrame)
+        let restorer = FakeWindowRestorer(transientFailure: (5, .readFailed("asleep")))
+        let rig = try AutoRig(layout: [main], restorer: restorer)
+        await rig.wake()
+        #expect(restorer.openCount == AppCoordinator.autoRestoreRetries + 1)
+        #expect(!rig.coordinator.isRestoring)
     }
 
     @Test("a manual restore launches missing apps too")

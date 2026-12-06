@@ -175,6 +175,18 @@ struct WindowActionRunnerTests {
         #expect(handle.frames.isEmpty)
     }
 
+    @Test("a stale 'no access' is re-checked before asking for permission")
+    func refreshesStaleAccess() async throws {
+        let accessibility = FakeAccessibility(isGranted: false)
+        let handle = FakeFocusedWindowHandle(window())
+        let (runner, coordinator) = try makeRunner(FakeFocusedWindowController(handle), accessibility: accessibility)
+        accessibility.isGranted = true
+        await perform(.leftHalf, on: runner)
+        #expect(coordinator.isAccessibilityGranted)
+        #expect(accessibility.requestCount == 0)
+        #expect(handle.frames == [Self.leftHalf])
+    }
+
     @Test("nothing runs while displays are reconfiguring")
     func waitsForStableDisplays() throws {
         let handle = FakeFocusedWindowHandle(window())

@@ -6,7 +6,7 @@ import VibeCore
 /// Export and import with the standard save and open panels.
 @MainActor
 enum DataTransfer {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "DataTransfer")
+    private static let log = AppLog(category: "DataTransfer")
     private static let defaultFileName = "Vibe Station Locations.json"
 
     static func export(_ coordinator: AppCoordinator) {
@@ -19,7 +19,7 @@ enum DataTransfer {
             let data = try coordinator.exportLocations()
             try data.write(to: url, options: [.atomic])
         } catch {
-            log.error("Export to file failed: \(String(describing: error), privacy: .public)")
+            log.error("Export to file failed: \(String(describing: error))")
             ErrorAlert.show(error.localizedDescription)
         }
     }
@@ -36,7 +36,7 @@ enum DataTransfer {
         } catch let error as CoordinatorError {
             ErrorAlert.show(error.localizedDescription)
         } catch {
-            log.error("Reading import file failed: \(String(describing: error), privacy: .public)")
+            log.error("Reading import file failed: \(String(describing: error))")
             ErrorAlert.show("Couldn't read that file.")
         }
     }

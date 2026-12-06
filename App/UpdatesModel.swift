@@ -40,7 +40,7 @@ final class UpdatesModel {
     private(set) var message: String?
 
     @ObservationIgnored private let service: any UpdateService
-    @ObservationIgnored private let logger = Logger(subsystem: "dev.vibestation.VibeStation", category: "Updates")
+    @ObservationIgnored private let logger = AppLog(category: "Updates")
 
     init(service: any UpdateService) {
         self.service = service
@@ -50,7 +50,7 @@ final class UpdatesModel {
             isAvailable = true
         } catch {
             message = Self.describe(error)
-            logger.error("Updater didn't start: \(String(describing: error), privacy: .public)")
+            logger.error("Updater didn't start: \(String(describing: error))")
         }
         refresh()
     }

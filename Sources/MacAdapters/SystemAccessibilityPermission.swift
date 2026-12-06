@@ -5,7 +5,7 @@ import VibeCore
 
 /// Checks and requests the Accessibility permission via the system APIs.
 struct SystemAccessibilityPermission: AccessibilityPermission {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "Accessibility")
+    private static let log = AppLog(category: "Accessibility")
     private static let promptKey = "AXTrustedCheckOptionPrompt"
     private static let settingsURL = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
 

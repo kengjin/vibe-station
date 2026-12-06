@@ -10,7 +10,7 @@ import os
 /// carries no detail; the coordinator debounces it and re-reads all windows.
 @MainActor
 final class WindowChangeObserver {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "WindowChangeObserver")
+    private static let log = AppLog(category: "WindowChangeObserver")
     private static let messagingTimeout: Float = 0.3
     private static let appNotifications = [kAXWindowCreatedNotification]
     private static let windowNotifications = [

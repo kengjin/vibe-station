@@ -81,6 +81,7 @@ struct MenuContent: View {
                 .disabled(true)
         }
         Button("Show Saved Layouts in Finder") { Self.revealStore() }
+        Button("Export Diagnostics…") { DiagnosticsExport.export(coordinator) }
     }
 
     private static func revealStore() {
@@ -92,8 +93,8 @@ struct MenuContent: View {
                 NSWorkspace.shared.open(url.deletingLastPathComponent())
             }
         } catch {
-            Logger(subsystem: "dev.vibestation.VibeStation", category: "MenuContent")
-                .error("Can't locate the layout store: \(String(describing: error), privacy: .public)")
+            AppLog(category: "MenuContent")
+                .error("Can't locate the layout store: \(String(describing: error))")
         }
     }
 

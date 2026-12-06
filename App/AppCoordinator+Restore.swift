@@ -31,7 +31,7 @@ extension AppCoordinator {
             markAccessibilityLost()
             throw .accessibilityNeeded
         case let .failure(.read(.readFailed(message))):
-            Self.log.error("Restore failed: \(message, privacy: .public)")
+            Self.log.error("Restore failed: \(message)")
             throw .windowReadFailed
         }
     }
@@ -52,7 +52,7 @@ extension AppCoordinator {
             markAccessibilityLost()
             throw .accessibilityNeeded
         case let .failure(.readFailed(message)):
-            Self.log.error("Reading windows failed: \(message, privacy: .public)")
+            Self.log.error("Reading windows failed: \(message)")
             throw .windowReadFailed
         }
     }

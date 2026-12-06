@@ -12,7 +12,7 @@ import VibeCore
 /// called from elsewhere. The coordinator calls it on the main actor.
 struct CGDisplayProvider: DisplayProviding {
     private static let maxDisplays: UInt32 = 32
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "CGDisplayProvider")
+    private static let log = AppLog(category: "CGDisplayProvider")
 
     func currentDisplays() -> [DisplayInfo] {
         if Thread.isMainThread {

@@ -67,7 +67,7 @@ enum AXWindowHandles {
 /// `@unchecked Sendable` is safe because every stored property is immutable after
 /// `init`, and callers use a handle from one detached task at a time.
 final class AXFocusedWindowHandle: FocusedWindowHandle, @unchecked Sendable {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "WindowActions")
+    private static let log = AppLog(category: "WindowActions")
 
     let window: FocusedWindow
     private let element: AXUIElement
@@ -83,7 +83,7 @@ final class AXFocusedWindowHandle: FocusedWindowHandle, @unchecked Sendable {
         let restore = AXFrameWriter.suspendEnhancedUI(of: app)
         defer { restore() }
         if let error = AXFrameWriter.setFrame(target, on: element) {
-            Self.log.notice("Window action failed for \(self.window.bundleID, privacy: .public): AX \(error.rawValue)")
+            Self.log.notice("Window action failed for \(self.window.bundleID): AX \(error.rawValue)")
             return .failed("Accessibility error \(error.rawValue)")
         }
         return AXFrameWriter.verify(element, target: target)

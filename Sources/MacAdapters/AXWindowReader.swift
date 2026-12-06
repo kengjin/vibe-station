@@ -13,7 +13,7 @@ struct AXWindowEntry {
 /// Reads every window of every window-owning app. Shared by `AXWindowProvider`
 /// (snapshots only) and `AXWindowRestorer` (snapshots plus elements to move).
 enum AXWindowReader {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AXWindowProvider")
+    private static let log = AppLog(category: "AXWindowProvider")
     private static let messagingTimeout: Float = 0.3
     private static let fullScreenAttribute = "AXFullScreen"
 
@@ -27,15 +27,21 @@ enum AXWindowReader {
             let app = owner.app
             do {
                 let appEntries = try windowEntries(of: owner)
-                log.notice("\(app.localizedName ?? "app", privacy: .public): \(appEntries.count) window(s)")
+                log.debug("\(app.localizedName ?? "app"): \(appEntries.count) window(s)")
                 entries += appEntries
             } catch {
                 failures.append(error.code)
-                log.notice("Skipping \(app.localizedName ?? "app", privacy: .public): AX error \(error.code.rawValue)")
+                log.debug("Skipping \(app.localizedName ?? "app"): AX error \(error.code.rawValue)")
             }
         }
+        if !failures.isEmpty {
+            let codes = Set(failures.map { String($0.rawValue) }).sorted().joined(separator: ", ")
+            log.notice("\(failures.count) of \(apps.count) apps refused Accessibility calls (AX \(codes))")
+        }
         if !apps.isEmpty, failures.count == apps.count, failures.allSatisfy({ $0 == .apiDisabled }) {
-            throw .accessibilityNotGranted
+            // The process is still trusted (checked above), so this is the locked or sleeping
+            // session refusing calls, not a withdrawn permission.
+            throw .readFailed("Every app refused Accessibility calls; the screen may be locked or asleep")
         }
         return entries
     }

@@ -8,7 +8,7 @@ import VibeCore
 /// (Accessibility calls block), and keeps what the action left behind for Restore and cycling.
 @MainActor
 final class WindowActionRunner {
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "WindowActions")
+    private static let log = AppLog(category: "WindowActions")
 
     /// What happened, for logs and tests.
     enum Outcome: Equatable, Sendable {
@@ -41,12 +41,21 @@ final class WindowActionRunner {
     }
 
     func perform(_ action: WindowAction) {
-        guard pending == nil else { return }
+        guard pending == nil else {
+            Self.log.notice("Shortcut \(action.rawValue) dropped: another window action is running")
+            return
+        }
+        coordinator.refreshAccessibility()
         guard coordinator.isAccessibilityGranted else {
+            Self.log.notice("Shortcut \(action.rawValue) needs Accessibility access")
             coordinator.requestAccessibility()
             return
         }
-        guard coordinator.canRunWindowActions else { return }
+        guard coordinator.canRunWindowActions else {
+            coordinator.reconcileSessionLock()
+            Self.log.notice("Shortcut \(action.rawValue) dropped: \(coordinator.windowActionBlocker)")
+            return
+        }
         let request = Request(
             action: action,
             screens: screens.screenAreas(),
@@ -92,9 +101,10 @@ final class WindowActionRunner {
             state = WindowActionState(history: history, cycle: newState.cycle)
         }
         forgottenWhileRunning = []
+        Self.log.info("Window action finished: \(String(describing: result.outcome))")
         switch result.outcome {
         case let .failed(reason):
-            Self.log.notice("Window action failed: \(reason, privacy: .public)")
+            Self.log.notice("Window action failed: \(reason)")
             if result.permissionLost {
                 coordinator.refreshAccessibility()
             }

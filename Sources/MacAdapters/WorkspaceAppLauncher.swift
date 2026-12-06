@@ -9,7 +9,7 @@ import VibeCore
 struct WorkspaceAppLauncher: AppLaunching {
     static let maxConcurrentLaunches = 4
     static let windowTimeout: Duration = .seconds(10)
-    private static let log = Logger(subsystem: "dev.vibestation.VibeStation", category: "AppLauncher")
+    private static let log = AppLog(category: "AppLauncher")
 
     func launch(_ apps: [AppToLaunch]) async -> LaunchReport {
         var succeeded = Set<String>()
@@ -38,7 +38,7 @@ struct WorkspaceAppLauncher: AppLaunching {
     @MainActor
     private static func launchOne(_ app: AppToLaunch) async -> Bool {
         guard let url = resolve(app) else {
-            log.error("Can't find \(app.appName, privacy: .public) (\(app.bundleID, privacy: .public)) to launch")
+            log.error("Can't find \(app.appName) (\(app.bundleID)) to launch")
             return false
         }
         let configuration = NSWorkspace.OpenConfiguration()
@@ -49,13 +49,13 @@ struct WorkspaceAppLauncher: AppLaunching {
             let hasWindow = await WindowAppearanceWaiter(app: running).wait(timeout: windowTimeout)
             log
                 .notice(
-                    "Launched \(app.appName, privacy: .public)\(hasWindow ? "" : " (no window yet)", privacy: .public)"
+                    "Launched \(app.appName)\(hasWindow ? "" : " (no window yet)")"
                 )
             return true
         } catch {
             log
                 .error(
-                    "Launching \(app.appName, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
+                    "Launching \(app.appName) failed: \(error.localizedDescription)"
                 )
             return false
         }
