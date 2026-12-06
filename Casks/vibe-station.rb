@@ -1,7 +1,7 @@
 cask "vibe-station" do
   # scripts/release.sh rewrites version and sha256 after each release.
-  version "0.4.1"
-  sha256 "5bd327427310a83762052ed6887b7561d8dc7c77560a91614ee639951136c3cb"
+  version "0.4.2"
+  sha256 "9b6d7ab0d57ad27b458289e5e86562dd138b000ed2ad3f26b832dca18ca8c631"
 
   url "https://github.com/kengjin/vibe-station/releases/download/v#{version}/VibeStation-#{version}.dmg"
   name "Vibe Station"
